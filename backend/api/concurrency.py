@@ -35,6 +35,24 @@ def etag_matches(header: str, obj: Any) -> bool:
     return bool(candidates & {"*", current, current.replace("W/", "")})
 
 
+def check_expected_version(request: Any, instance: Any) -> None:
+    """Verifica `If-Match` o `expected_version` nel body per azioni mutative (428/409)."""
+    header = request.headers.get("If-Match", "")
+    data = request.data
+    expected_version = data.get("expected_version") if isinstance(data, dict) else None
+    if not header and expected_version in (None, ""):
+        raise PreconditionRequired()
+    version_matches = str(expected_version) == str(getattr(instance, "version", 1))
+    if not etag_matches(header, instance) and not version_matches:
+        raise StaleResource(
+            detail=(
+                "La risorsa è stata modificata da un altro utente "
+                f"(versione attuale {getattr(instance, 'version', '?')}): "
+                "ricarica i dati e riprova."
+            )
+        )
+
+
 class OptimisticLockMixin(MixinBase):
     """Da combinare con un ViewSet su entità versionate."""
 
@@ -43,20 +61,7 @@ class OptimisticLockMixin(MixinBase):
     def check_precondition(self, instance: Any) -> None:
         if self.request.method not in self.unsafe_methods:
             return
-        header = self.request.headers.get("If-Match", "")
-        data = self.request.data
-        expected_version = data.get("expected_version") if isinstance(data, dict) else None
-        if not header and expected_version in (None, ""):
-            raise PreconditionRequired()
-        version_matches = str(expected_version) == str(getattr(instance, "version", 1))
-        if not etag_matches(header, instance) and not version_matches:
-            raise StaleResource(
-                detail=(
-                    "La risorsa è stata modificata da un altro utente "
-                    f"(versione attuale {getattr(instance, 'version', '?')}): "
-                    "ricarica i dati e riprova."
-                )
-            )
+        check_expected_version(self.request, instance)
 
     def get_object(self) -> Any:
         instance = super().get_object()

@@ -14,7 +14,8 @@ Il backend segue una separazione netta:
 | `census.py` | Censimento progetto, generazione codice `SOL-AAAA-NNN`, inizializzazione `ProjectControl` da catalogo pubblicato, prima sessione |
 | `sessions.py` | Creazione sessione (con copia-avanti R2), salvataggio bozza, esecuzione (R1/R4/R7), annullamento, pianificazione batch |
 | `governance.py` | Gestione `TechnicalDebt` (apertura/chiusura) e `BoardDecision` (richiesta escalation, decisione/modifica con motivo ≥ 5 char e audit `board.decision_changed`) |
-| `closure.py` | Calcolo checklist R5, richiesta chiusura, approvazione/rifiuto |
+| `closure.py` | Calcolo checklist R5, richiesta chiusura, approvazione/rifiuto (aggiorna fase a `CHIUSURA` e gate G6 per R9) |
+| `lifecycle.py` | (M6.B2) Ciclo di vita E2E: intake/triage G1 (R8 + R3), coerenza stato↔fase (R9), valutazione gate G1–G6 & override Lead (R10), ritorno fase (R11), riassegnazione tracciata (R12), correzione massiva fasi (Q6) |
 | `kpi.py` | Motore KPI puro: `load_portfolio()` (query fisse, esclude archiviati), `compute_dashboard()`, formule IAA/readiness/aging/trend/copertura/effort |
 | `kpi_present.py` | Presentazione deterministica del risultato di `compute_dashboard()` (percentuali 2 decimali, date ISO, nessun float) — condivisa da API M3 e snapshot M4 |
 | `report_payload.py` | Assemblatori dei payload canonici `PORTFOLIO` e `PROJECT` a partire da `kpi`/`kpi_present` |
@@ -43,7 +44,8 @@ Fonte: `backend/api/urls.py` (OpenAPI live su `/api/v1/schema` e `/api/v1/docs`;
 | **Evidenze** | `POST /assessments/:id/evidences`, `DELETE /evidences/:id`, `GET /evidences/:id/download` | `project_views.py` | Upload max 10 MB, whitelist estensioni; download autenticato con `nosniff` |
 | **Governance** | `CRUD /debts`, `POST /debts/:id/close`, `GET /debts/schedule`, `CRUD /board` | `governance_views.py` | `debts.manage`, `board.record` (richiesta), `board.decide` (decisione/modifica) |
 | **Catalogo** | `CRUD /catalog/versions` (`changelog`, `diff`, `publish`, `retire`), `CRUD /catalog/definitions` | `catalog_views.py` | `catalog.manage`; immutabile dopo `publish` (R6) |
-| **Anagrafiche** | `CRUD /registry/suppliers`, `offices`, `persons`, `GET /registry/architects` | `views.py`, `project_views.py` | `registry.manage`; `DELETE` elimina se non referenziato, altrimenti disattiva |
+| **Anagrafiche** | `CRUD /registry/suppliers`, `offices`, `persons`, `applications`, `GET /registry/architects` | `views.py`, `project_views.py` | `registry.manage`; `DELETE` elimina se non referenziato, altrimenti disattiva |
+| **Ciclo di vita (M6)** | `GET/POST /intake`, `POST /intake/:id/triage`, `GET /projects/:id/lifecycle`, `POST /projects/:id/phase/advance`, `revert`, `GET /projects/:id/gates/:code`, `POST /projects/:id/assignments`, `GET/POST /projects/:id/stakeholders`, `PATCH/DELETE /stakeholders/:id`, `POST /lifecycle/phases/bulk-correct` | `lifecycle_views.py` | R8–R12 + Q6; `intake.submit`, `intake.triage`, `lifecycle.advance`, `gates.override`, lock ottimistico, `managed_in_app=True` (IL-012) |
 | **Import** | `GET /imports/batches`, `POST /imports/batches/preview`, `apply`, `POST /:id/rollback`, `GET/PATCH /imports/anomalies` | `import_views.py`, `views.py` | Riservato `imports.run` (Admin) |
 | **Report PDF** | `GET/POST /reports`, `GET /reports/:id`, `POST /reports/:id/render`, `GET /reports/:id/download` | `report_views.py` | `reports.generate`; sincrono; download verifica SHA-256 + audit `report.downloaded` |
 | **Admin utenti & Audit** | `GET/POST /admin/users`, `GET/PATCH /admin/users/:id`, `POST /admin/users/:id/password`, `GET/PUT /admin/roles/capabilities`, `GET /admin/audit` | `admin_views.py` | Riservato Admin (`users.manage` / `privileges.manage` / `IsAdminOnly`); `/admin/audit` paginato a cursore, filtrabile per utente (`user`/`actor`), periodo (`from`/`to`), area (`action`) e testo (`q`) |

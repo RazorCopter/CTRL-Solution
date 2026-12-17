@@ -337,9 +337,10 @@ def update_session(
     planned_date: dt.date | None = None,
     architect: Any | None = None,
     summary: str | None = None,
+    lifecycle_phase: str | None = None,
     on: dt.date | None = None,
 ) -> VerificationSession:
-    """Modifica i dati di una sessione pianificata (ripianificazione, architetto, riepilogo)."""
+    """Modifica i dati di una sessione pianificata (ripianificazione, architetto, riepilogo, fase)."""
     on = on or today()
     _require_open(session)
     if planned_date is not None:
@@ -352,6 +353,8 @@ def update_session(
         session.architect = architect
     if summary is not None:
         session.summary = summary
+    if lifecycle_phase is not None:
+        session.lifecycle_phase = lifecycle_phase
     session.save()
     mark_managed(session.project)
     return session

@@ -13,6 +13,7 @@ from api import (
     governance_views,
     import_views,
     kpi_views,
+    lifecycle_views,
     project_views,
     report_views,
     system_views,
@@ -23,6 +24,9 @@ router = DefaultRouter(trailing_slash=False)
 router.register("registry/suppliers", views.SupplierViewSet, basename="supplier")
 router.register("registry/offices", views.ChangeOfficeViewSet, basename="office")
 router.register("registry/persons", views.PersonViewSet, basename="person")
+router.register("registry/applications", views.ApplicationCIViewSet, basename="application-ci")
+router.register("intake", lifecycle_views.IntakeViewSet, basename="intake")
+router.register("stakeholders", lifecycle_views.ProjectStakeholderDetailViewSet, basename="stakeholder")
 router.register("catalog/versions", catalog_views.CatalogVersionViewSet, basename="catalog-version")
 router.register("catalog/definitions", catalog_views.CatalogDefinitionViewSet, basename="catalog-definition")
 router.register("registry/architects", project_views.ArchitectViewSet, basename="architect")
@@ -55,6 +59,42 @@ urlpatterns = [
     path("admin/audit", admin_views.AuditLogView.as_view(), name="admin-audit"),
     path("kpi/dashboard", kpi_views.DashboardView.as_view(), name="kpi-dashboard"),
     path("kpi/settings", kpi_views.SettingsView.as_view(), name="kpi-settings"),
+    # M6.B2: ciclo di vita, fasi, gate, assegnazioni e stakeholder
+    path(
+        "projects/<uuid:project_id>/lifecycle",
+        lifecycle_views.ProjectLifecycleDetailView.as_view(),
+        name="project-lifecycle",
+    ),
+    path(
+        "projects/<uuid:project_id>/phase/advance",
+        lifecycle_views.ProjectPhaseAdvanceView.as_view(),
+        name="project-phase-advance",
+    ),
+    path(
+        "projects/<uuid:project_id>/phase/revert",
+        lifecycle_views.ProjectPhaseRevertView.as_view(),
+        name="project-phase-revert",
+    ),
+    path(
+        "projects/<uuid:project_id>/gates/<str:gate_code>",
+        lifecycle_views.ProjectGateEvaluateView.as_view(),
+        name="project-gate-evaluate",
+    ),
+    path(
+        "projects/<uuid:project_id>/assignments",
+        lifecycle_views.ProjectAssignmentView.as_view(),
+        name="project-assignments",
+    ),
+    path(
+        "projects/<uuid:project_id>/stakeholders",
+        lifecycle_views.ProjectStakeholderListCreateView.as_view(),
+        name="project-stakeholders",
+    ),
+    path(
+        "lifecycle/phases/bulk-correct",
+        lifecycle_views.BulkPhaseCorrectView.as_view(),
+        name="lifecycle-phases-bulk-correct",
+    ),
     path("system/status", system_views.SystemStatusView.as_view(), name="system-status"),
     path("system/backups", system_views.BackupListView.as_view(), name="system-backups"),
     path(

@@ -19,7 +19,7 @@ from catalog.models import CatalogVersion, ControlDefinition
 from core.exceptions import RuleViolation
 from core.models import AdminAuditEvent
 from domain import sessions as session_domain
-from projects.models import Project, ProjectControl, ProjectLink
+from projects.models import LifecyclePhase, Project, ProjectControl, ProjectLink
 
 
 def next_project_code(year: int) -> str:
@@ -117,6 +117,7 @@ def create_project(data: Mapping[str, Any], *, on: dt.date | None = None) -> Pro
                     golive_planned_date=data.get("golive_planned_date"),
                     end_planned_date=data.get("end_planned_date"),
                     status=Project.Status.ATTIVO,
+                    lifecycle_phase=LifecyclePhase.ANALISI,
                     catalog_version=catalog_version,
                     managed_in_app=True,
                 )

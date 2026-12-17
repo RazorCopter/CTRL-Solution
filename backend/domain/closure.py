@@ -33,7 +33,8 @@ from core.exceptions import RuleViolation
 from core.models import AdminAuditEvent
 from domain import governance
 from domain import sessions as sd
-from projects.models import Project
+from lifecycle.models import ProjectPhaseTransition, StageGateEvaluation
+from projects.models import LifecyclePhase, Project
 
 Out = ProjectClosure.Outcome
 DOC_CODES = ("DOC-01", "DOC-02")
@@ -229,8 +230,30 @@ def approve_closure(project: Project, user: Any, *, notes: str = "") -> ProjectC
     for open_session in project.sessions.filter(status=VerificationSession.Status.PIANIFICATA):
         open_session.status = VerificationSession.Status.ANNULLATA
         open_session.save()
+    prev_phase = project.lifecycle_phase
     project.status = Project.Status.CHIUSO
+    project.lifecycle_phase = LifecyclePhase.CHIUSURA
     project.save()
+    if prev_phase != LifecyclePhase.CHIUSURA:
+        ProjectPhaseTransition.objects.create(
+            project=project,
+            from_phase=prev_phase,
+            to_phase=LifecyclePhase.CHIUSURA,
+            transitioned_by=user,
+            gate_outcome=ProjectPhaseTransition.GateOutcome.PASSATO,
+            notes="Chiusura progetto approvata (R5/G6)",
+        )
+    StageGateEvaluation.objects.update_or_create(
+        project=project,
+        gate_code=StageGateEvaluation.GateCode.G6_CHIUSURA,
+        defaults={
+            "status": StageGateEvaluation.Status.APPROVATO,
+            "evaluated_at": timezone.now(),
+            "evaluated_by": user,
+            "checklist_snapshot": closure.checklist,
+            "notes": notes.strip(),
+        },
+    )
     AdminAuditEvent.record(
         "closure.approved", "Project", project.pk, str(project), {"outcome": closure.outcome, "notes": notes.strip()}
     )
@@ -300,8 +323,30 @@ def close_project(
     for open_session in project.sessions.filter(status=VerificationSession.Status.PIANIFICATA):
         open_session.status = VerificationSession.Status.ANNULLATA
         open_session.save()
+    prev_phase = project.lifecycle_phase
     project.status = Project.Status.CHIUSO
+    project.lifecycle_phase = LifecyclePhase.CHIUSURA
     project.save()
+    if prev_phase != LifecyclePhase.CHIUSURA:
+        ProjectPhaseTransition.objects.create(
+            project=project,
+            from_phase=prev_phase,
+            to_phase=LifecyclePhase.CHIUSURA,
+            transitioned_by=user,
+            gate_outcome=ProjectPhaseTransition.GateOutcome.PASSATO,
+            notes="Chiusura progetto diretta (R5/G6)",
+        )
+    StageGateEvaluation.objects.update_or_create(
+        project=project,
+        gate_code=StageGateEvaluation.GateCode.G6_CHIUSURA,
+        defaults={
+            "status": StageGateEvaluation.Status.APPROVATO,
+            "evaluated_at": timezone.now(),
+            "evaluated_by": user,
+            "checklist_snapshot": checklist,
+            "notes": notes.strip(),
+        },
+    )
     sd.mark_managed(project)
     AdminAuditEvent.record(
         "closure.closed", "Project", project.pk, str(project), {"outcome": closure.outcome, "notes": notes.strip()}

@@ -36,8 +36,8 @@ from domain import census, closure, governance, project_admin
 from domain import kpi as kpi_domain
 from domain import sessions as session_domain
 from exporters import xlsx as xlsx_export
-from projects.models import Project, ProjectControl, ProjectLink
-from registry.models import ChangeOffice, Person, Supplier
+from projects.models import LifecyclePhase, Project, ProjectControl, ProjectLink
+from registry.models import ApplicationCI, ChangeOffice, Person, Supplier
 
 User = get_user_model()
 Status = VerificationSession.Status
@@ -124,7 +124,8 @@ class ProjectListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Project
         fields = (
-            "id", "code", "demand_id", "name", "status", "change_office", "change_office_name",
+            "id", "code", "demand_id", "name", "status", "lifecycle_phase", "triage_status",
+            "change_office", "change_office_name",
             "pm", "pm_name", "owner", "owner_name", "catalog_version_code", "legacy_sheet_name",
             "managed_in_app", "golive_planned_date", "next_verification", "last_verification_date",
             "sessions_executed", "archived", "archived_at", "archived_reason",
@@ -151,6 +152,8 @@ class ProjectDetailSerializer(ProjectListSerializer):
     catalog_version = serializers.PrimaryKeyRelatedField(read_only=True)
     co_architects = serializers.SerializerMethodField()
     suppliers = serializers.SerializerMethodField()
+    applications = serializers.SerializerMethodField()
+    sponsor_name = serializers.CharField(source="sponsor.full_name", read_only=True, default=None)
     links = ProjectLinkSerializer(many=True, read_only=True)
     controls = ProjectControlSerializer(many=True, read_only=True)
     iaa = serializers.SerializerMethodField()
@@ -165,7 +168,9 @@ class ProjectDetailSerializer(ProjectListSerializer):
         fields = (
             *ProjectListSerializer.Meta.fields,
             "description", "type", "start_date", "end_planned_date", "catalog_version",
-            "co_architects", "suppliers", "links", "controls", "iaa", "last_session",
+            "sponsor", "sponsor_name", "intake_requester", "intake_requested_at", "intake_reason",
+            "intake_priority", "triage_notes",
+            "co_architects", "suppliers", "applications", "links", "controls", "iaa", "last_session",
             "can_edit", "can_execute", "can_delete", "delete_blockers", "closure", "version",
         )  # fmt: skip
 
@@ -174,6 +179,12 @@ class ProjectDetailSerializer(ProjectListSerializer):
 
     def get_suppliers(self, obj) -> list[dict[str, Any]]:
         return [{"id": str(s.pk), "name": s.name} for s in obj.suppliers.all()]
+
+    def get_applications(self, obj) -> list[dict[str, Any]]:
+        return [
+            {"id": str(a.pk), "code": a.code, "name": a.name, "criticality": a.criticality}
+            for a in obj.applications.all()
+        ]
 
     def _last(self, obj) -> VerificationSession | None:
         executed = [s for s in obj.sessions.all() if s.status == Status.ESEGUITA]
@@ -292,12 +303,16 @@ class ProjectCreateSerializer(ProjectInputMixin):
 
 class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
     status = serializers.ChoiceField(choices=Project.Status.choices, required=False)
+    applications = serializers.PrimaryKeyRelatedField(
+        queryset=ApplicationCI.objects.filter(active=True), many=True, required=False
+    )
 
     class Meta:
         model = Project
         fields = (
-            "name", "description", "demand_id", "type", "change_office", "pm", "owner", "co_architects",
-            "suppliers", "start_date", "golive_planned_date", "end_planned_date", "links", "status",
+            "name", "description", "demand_id", "type", "change_office", "pm", "sponsor", "owner",
+            "co_architects", "suppliers", "applications", "start_date", "golive_planned_date",
+            "end_planned_date", "links", "status",
         )  # fmt: skip
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -321,6 +336,7 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
     def update(self, instance: Project, validated: dict[str, Any]) -> Project:
         co_architects = validated.pop("co_architects", None)
         suppliers = validated.pop("suppliers", None)
+        applications = validated.pop("applications", None)
         links = validated.pop("links", None)
         new_status = validated.pop("status", None)
         if new_status is not None:
@@ -333,6 +349,8 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
             instance.co_architects.set(co_architects)
         if suppliers is not None:
             instance.suppliers.set(suppliers)
+        if applications is not None:
+            instance.applications.set(applications)
         if links is not None:
             instance.links.all().delete()
             for link in links:
@@ -433,7 +451,7 @@ class SessionSerializer(serializers.ModelSerializer):
     class Meta:
         model = VerificationSession
         fields = (
-            "id", "seq", "status", "planned_date", "executed_date", "architect", "architect_name",
+            "id", "seq", "status", "lifecycle_phase", "planned_date", "executed_date", "architect", "architect_name",
             "pm_name", "change_office_name", "next_verification_date", "summary", "copied_from_seq",
             "counts", "changed_count", "iaa", "version",
         )  # fmt: skip
@@ -518,6 +536,7 @@ class SessionUpdateSerializer(serializers.Serializer):
     planned_date = serializers.DateField(required=False)
     architect = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True), required=False)
     summary = serializers.CharField(allow_blank=True, required=False)
+    lifecycle_phase = serializers.ChoiceField(choices=LifecyclePhase.choices, required=False)
 
 
 class PlanSessionSerializer(serializers.Serializer):

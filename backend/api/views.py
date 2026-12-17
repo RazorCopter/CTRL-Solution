@@ -11,7 +11,7 @@ from core import capabilities
 from core.models import AdminAuditEvent
 from core.permissions import CanRunImports, ReadOrHasCapability
 from imports.models import ImportAnomaly
-from registry.models import ChangeOffice, Person, Supplier
+from registry.models import ApplicationCI, ChangeOffice, Person, Supplier
 
 # ── Anagrafiche ────────────────────────────────────────────────────────────
 
@@ -59,6 +59,13 @@ class PersonSerializer(serializers.ModelSerializer):
     class Meta:
         model = Person
         fields = ("id", "full_name", "email", "user", "kind", "active", "version")
+        read_only_fields = ("id", "version")
+
+
+class ApplicationCISerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ApplicationCI
+        fields = ("id", "code", "name", "domain_area", "criticality", "active", "version")
         read_only_fields = ("id", "version")
 
 
@@ -116,6 +123,14 @@ class PersonViewSet(RegistryViewSet):
     serializer_class = PersonSerializer
     filterset_fields = ("kind", "active")
     search_fields = ("full_name",)
+    pagination_class = None
+
+
+class ApplicationCIViewSet(RegistryViewSet):
+    queryset = ApplicationCI.objects.all()
+    serializer_class = ApplicationCISerializer
+    filterset_fields = ("criticality", "active")
+    search_fields = ("code", "name", "domain_area")
     pagination_class = None
 
 
