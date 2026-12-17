@@ -10,6 +10,7 @@ from api import (
     admin_views,
     auth_views,
     catalog_views,
+    deliverable_views,
     governance_views,
     import_views,
     kpi_views,
@@ -27,6 +28,10 @@ router.register("registry/persons", views.PersonViewSet, basename="person")
 router.register("registry/applications", views.ApplicationCIViewSet, basename="application-ci")
 router.register("intake", lifecycle_views.IntakeViewSet, basename="intake")
 router.register("stakeholders", lifecycle_views.ProjectStakeholderDetailViewSet, basename="stakeholder")
+router.register("designs", deliverable_views.SolutionDesignViewSet, basename="design")
+router.register("adrs", deliverable_views.ArchitecturalDecisionViewSet, basename="adr")
+router.register("integrations", deliverable_views.ProjectIntegrationViewSet, basename="integration")
+router.register("derogations", deliverable_views.StandardDerogationViewSet, basename="derogation")
 router.register("catalog/versions", catalog_views.CatalogVersionViewSet, basename="catalog-version")
 router.register("catalog/definitions", catalog_views.CatalogDefinitionViewSet, basename="catalog-definition")
 router.register("registry/architects", project_views.ArchitectViewSet, basename="architect")
@@ -94,6 +99,27 @@ urlpatterns = [
         "lifecycle/phases/bulk-correct",
         lifecycle_views.BulkPhaseCorrectView.as_view(),
         name="lifecycle-phases-bulk-correct",
+    ),
+    # M7.B1: deliverable architetturali
+    path(
+        "projects/<uuid:project_id>/designs",
+        deliverable_views.ProjectSolutionDesignListCreateView.as_view(),
+        name="project-designs",
+    ),
+    path(
+        "projects/<uuid:project_id>/adrs",
+        deliverable_views.ProjectAdrListCreateView.as_view(),
+        name="project-adrs",
+    ),
+    path(
+        "projects/<uuid:project_id>/integrations",
+        deliverable_views.ProjectIntegrationListCreateView.as_view(),
+        name="project-integrations",
+    ),
+    path(
+        "projects/<uuid:project_id>/derogations",
+        deliverable_views.ProjectDerogationListCreateView.as_view(),
+        name="project-derogations",
     ),
     path("system/status", system_views.SystemStatusView.as_view(), name="system-status"),
     path("system/backups", system_views.BackupListView.as_view(), name="system-backups"),

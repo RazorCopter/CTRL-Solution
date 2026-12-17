@@ -7,7 +7,7 @@ from django.db import models
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
-from assessments.models import VerificationSession
+from assessments.models import BoardDecision, VerificationSession
 from core.models import TrackedModel
 from projects.models import LifecyclePhase, Project
 
@@ -144,3 +144,155 @@ class ProjectAssignmentHistory(TrackedModel):
 
     def __str__(self) -> str:
         return f"{self.project.code} assignment @ {self.changed_at:%Y-%m-%d}"
+
+
+# ── Deliverable Architetturali (M7.B1) ─────────────────────────────────────
+
+
+class SolutionDesign(TrackedModel):
+    """Documento di Solution Design (versionato, con approvazione Lead/Admin)."""
+
+    class Status(models.TextChoices):
+        BOZZA = "BOZZA", "Bozza"
+        IN_REVIEW = "IN_REVIEW", "In review"
+        APPROVATO = "APPROVATO", "Approvato"
+        SUPERATO = "SUPERATO", "Superato"
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="solution_designs"
+    )
+    version_label = models.CharField(max_length=40, help_text='Es. "v1.0"')
+    title = models.CharField(max_length=250)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.BOZZA)
+    document_url = models.URLField(max_length=500, blank=True)
+    file = models.FileField(upload_to="deliverables/design/%Y/%m/", blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "-created_at")
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.version_label} {self.title}"
+
+
+class ArchitecturalDecision(TrackedModel):
+    """Registro delle decisioni architetturali (ADR)."""
+
+    class Status(models.TextChoices):
+        PROPOSTA = "PROPOSTA", "Proposta"
+        ACCETTATA = "ACCETTATA", "Accettata"
+        SUPERATA = "SUPERATA", "Superata"
+        RESPINTA = "RESPINTA", "Respinta"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="adrs")
+    code = models.CharField(max_length=30, help_text='Es. "ADR-001"')
+    title = models.CharField(max_length=250)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PROPOSTA)
+    context = models.TextField(blank=True)
+    options_considered = models.TextField(blank=True)
+    decision = models.TextField(blank=True)
+    consequences = models.TextField(blank=True)
+    decided_at = models.DateField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "code")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "code"), name="lifecycle_unique_adr_code_per_project"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.code} {self.title}"
+
+
+class ProjectIntegration(TrackedModel):
+    """Integrazioni e API coinvolte dal progetto."""
+
+    class Protocol(models.TextChoices):
+        REST = "REST", "REST"
+        SOAP = "SOAP", "SOAP"
+        EVENT = "EVENT", "Event / Messaging"
+        BATCH = "BATCH", "Batch"
+        DB = "DB", "Database"
+        FILE = "FILE", "File transfer"
+        ALTRO = "ALTRO", "Altro"
+
+    class Direction(models.TextChoices):
+        INBOUND = "INBOUND", "Inbound"
+        OUTBOUND = "OUTBOUND", "Outbound"
+        BIDIREZIONALE = "BIDIREZIONALE", "Bidirezionale"
+
+    class Status(models.TextChoices):
+        IDENTIFICATA = "IDENTIFICATA", "Identificata"
+        IN_DESIGN = "IN_DESIGN", "In design"
+        CONFERMATA = "CONFERMATA", "Confermata"
+        DEPRECATA = "DEPRECATA", "Deprecata"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="integrations")
+    source_system = models.CharField(max_length=160)
+    target_system = models.CharField(max_length=160)
+    protocol = models.CharField(max_length=10, choices=Protocol.choices, default=Protocol.REST)
+    direction = models.CharField(
+        max_length=16, choices=Direction.choices, default=Direction.OUTBOUND
+    )
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.IDENTIFICATA)
+    description = models.TextField(blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "source_system", "target_system")
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.source_system} -> {self.target_system}"
+
+
+class StandardDerogation(TrackedModel):
+    """Deroghe agli standard architetturali aziendali."""
+
+    class Status(models.TextChoices):
+        RICHIESTA = "RICHIESTA", "Richiesta"
+        APPROVATA = "APPROVATA", "Approvata"
+        RESPINTA = "RESPINTA", "Respinta"
+        SCADUTA = "SCADUTA", "Scaduta"
+        RIENTRATA = "RIENTRATA", "Rientrata"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="derogations")
+    standard_ref = models.CharField(max_length=160)
+    title = models.CharField(max_length=250)
+    rationale = models.TextField()
+    risk_mitigation = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.RICHIESTA)
+    expiry_date = models.DateField(null=True, blank=True)
+    board_decision = models.ForeignKey(
+        BoardDecision,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="derogations",
+    )
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "-created_at")
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.standard_ref} ({self.status})"
+

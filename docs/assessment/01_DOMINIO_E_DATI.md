@@ -9,7 +9,7 @@
 | `catalog` | Catalogo controlli versionato e immutabile se pubblicato (R6) | `CatalogVersion`, `ControlKey`, `ControlDefinition` |
 | `projects` | Progetti sotto controllo, intake, fase ortogonale, link esterni, stakeholder, applicabilità controlli | `Project`, `ProjectLink`, `ProjectControl`, `ProjectStakeholder` |
 | `assessments` | Sessioni di verifica (con `lifecycle_phase`), esiti, evidenze, debiti tecnici, Board, chiusura | `VerificationSession`, `ControlAssessment`, `Evidence`, `TechnicalDebt`, `BoardDecision`, `ProjectClosure` |
-| `lifecycle` | (M6+) Ciclo di vita E2E: transizioni fase, stage gate G1–G6, storico assegnazioni | `ProjectPhaseTransition`, `StageGateEvaluation`, `ProjectAssignmentHistory` |
+| `lifecycle` | (M6+/M7) Ciclo di vita E2E: fasi, gate, assegnazioni, deliverable architetturali (Solution Design, ADR, Integrazioni, Deroghe) | `ProjectPhaseTransition`, `StageGateEvaluation`, `ProjectAssignmentHistory`, `SolutionDesign`, `ArchitecturalDecision`, `ProjectIntegration`, `StandardDerogation` |
 | `imports` | Tracciamento batch import Excel, rollback snapshot e anomalie `IMP-xx` | `ImportBatch`, `ImportAnomaly` |
 | `reports` | Snapshot JSON immutabili (trigger PG + SHA-256) e artefatti PDF | `ReportSnapshot`, `ReportFile` |
 
