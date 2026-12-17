@@ -1,7 +1,7 @@
 # STATO SVILUPPO - Controlli Solution
 
 > File di ripresa del lavoro. **Aggiornarlo alla fine di ogni task/blocco** (riga di stato, commit, test, prossimo passo).
-> Ultimo aggiornamento: 2026-12-17 - **M6.B3 completato** (UI `/intake`, stepper fasi e gate su `ProjectDetailPage`, stakeholder/CI, tab `Applicazioni / CI` in `/anagrafiche`, Vitest + E2E). Vedi `docs/M6_DISCOVERY.md`.
+> Ultimo aggiornamento: 2026-12-17 - **M6 CHIUSA** (B4 Handover completato, vedi `docs/HANDOVER_M6.md`). Prossimo: **M7.B1**.
 
 ## 1. Come riprendere in 2 minuti
 
@@ -35,7 +35,7 @@
 | M3 KPI e dashboard | CHIUSA (approvata) | `6f67708` B1, `4652561` B2, `b16fb06` B3, `cf1ca00` B4, `85fb172` chiusura | `docs/M3_KPI.md`, `docs/HANDOVER_M3.md` |
 | M4 Report PDF | CHIUSA (APPROVATA) | B1 `204eed2`, B2 `eb3e66d`, B3 `3ce8979`, B4 `eebae17` | `docs/M4_REPORT.md`, `docs/M4_SNAPSHOT.md`, `docs/HANDOVER_M4.md` |
 | M5 Hardening / deploy / code | **CHIUSA** | B1 `8fe7beb`, B2 `0bdceff`/`176ceeb`/`47b6ac4`, B2.2 Blocco A `6a9ae92`, B3 `8493e4b`, B2.2 Blocco B `eca5367`, B4 | `docs/M5_ASSESSMENT.md`, `docs/HANDOVER_M5.md`. Gate finale verde: backend 445/445, frontend 56/56 + build, E2E 20/20. |
-| M6 Intake, Ciclo di Vita, Gate & Assegnazione | **IN CORSO** (B1–B3 completati) | B1 `d7773d6`, B2 `3d034d2`, B3 (in commit) | `docs/M6_DISCOVERY.md` approvata. Prossimo: **M6.B4** (Handover M6 — *Hydrogen · Light*). |
+| M6 Intake, Ciclo di Vita, Gate & Assegnazione | **CHIUSA** | B1 `d7773d6`, B2 `3d034d2`, B3 `268f89a`, B4 (questo commit) | `docs/HANDOVER_M6.md`. Prossimo: **M7.B1** (Deliverable Architetturali — *Hydrogen · Medium*). |
 
 **M0 CLOSED · M1 CLOSED · M2 CLOSED · M3 CLOSED · M4 CLOSED · M5 CLOSED — PROJECT RELEASE READY.**
 
