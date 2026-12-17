@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
@@ -372,5 +375,84 @@ class RaidItem(TrackedModel):
 
     def __str__(self) -> str:
         return f"{self.project.code} · {self.code} {self.title}"
+
+
+# ── Effort del Solution (M8.B1, R13, IL-043) ─────────────────────────────────
+
+
+class EffortActivity(models.TextChoices):
+    ANALISI = "ANALISI", "Analisi"
+    DESIGN = "DESIGN", "Solution Design"
+    REVIEW = "REVIEW", "Review"
+    RIUNIONI = "RIUNIONI", "Riunioni"
+    CONTROLLI = "CONTROLLI", "Controlli"
+    SUPPORTO = "SUPPORTO", "Supporto"
+
+
+class EffortEstimate(TrackedModel):
+    """Stima pianificata dell'effort per progetto e attività."""
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="effort_estimates"
+    )
+    activity = models.CharField(max_length=16, choices=EffortActivity.choices)
+    planned_hours = models.DecimalField(
+        max_digits=7,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    notes = models.TextField(blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "activity")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "activity"),
+                name="lifecycle_unique_effort_estimate_activity",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.activity} ({self.planned_hours}h)"
+
+
+class EffortEntry(TrackedModel):
+    """Consuntivo effort erogato per progetto, attività e data (R13: 0 < hours <= 24)."""
+
+    project = models.ForeignKey(
+        Project, on_delete=models.CASCADE, related_name="effort_entries"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="effort_entries",
+    )
+    work_date = models.DateField(db_index=True)
+    activity = models.CharField(max_length=16, choices=EffortActivity.choices)
+    hours = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01")),
+            MaxValueValidator(Decimal("24.00")),
+        ],
+    )
+    notes = models.TextField(blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("-work_date", "-created_at")
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(hours__gt=Decimal("0.00"))
+                & models.Q(hours__lte=Decimal("24.00")),
+                name="lifecycle_effort_entry_hours_range",  # R13
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.user.username} {self.work_date} ({self.hours}h)"
+
 
 

@@ -11,6 +11,7 @@ from api import (
     auth_views,
     catalog_views,
     deliverable_views,
+    effort_views,
     governance_views,
     import_views,
     kpi_views,
@@ -35,6 +36,7 @@ router.register("integrations", deliverable_views.ProjectIntegrationViewSet, bas
 router.register("derogations", deliverable_views.StandardDerogationViewSet, basename="derogation")
 router.register("raid", raid_views.RaidItemViewSet, basename="raid")
 router.register("minutes", raid_views.MeetingMinuteViewSet, basename="minute")
+router.register("effort/entries", effort_views.EffortEntryViewSet, basename="effort-entry")
 router.register("catalog/versions", catalog_views.CatalogVersionViewSet, basename="catalog-version")
 router.register("catalog/definitions", catalog_views.CatalogDefinitionViewSet, basename="catalog-definition")
 router.register("registry/architects", project_views.ArchitectViewSet, basename="architect")
@@ -139,6 +141,17 @@ urlpatterns = [
         "projects/<uuid:project_id>/timeline",
         raid_views.ProjectTimelineView.as_view(),
         name="project-timeline",
+    ),
+    # M8.B1: effort stime & consuntivo
+    path(
+        "projects/<uuid:project_id>/effort",
+        effort_views.ProjectEffortView.as_view(),
+        name="project-effort",
+    ),
+    path(
+        "effort/team",
+        effort_views.TeamEffortView.as_view(),
+        name="effort-team",
     ),
     path("system/status", system_views.SystemStatusView.as_view(), name="system-status"),
     path("system/backups", system_views.BackupListView.as_view(), name="system-backups"),
