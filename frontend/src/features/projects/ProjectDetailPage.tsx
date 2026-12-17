@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 import { ClosureTab } from "./ClosureTab";
 import { DeliverablesTab } from "./DeliverablesTab";
+import { EffortTab } from "./EffortTab";
 import { MatrixTab } from "./MatrixTab";
 import { OverviewTab } from "./OverviewTab";
 import { ProjectAdminActions } from "./ProjectAdminActions";
@@ -35,6 +36,7 @@ const TABS = [
   { value: "deliverable", label: "Deliverable & ADR" },
   { value: "raid", label: "RAID & Verbali" },
   { value: "governance", label: "Debiti & Board" },
+  { value: "effort", label: "Effort" },
   { value: "timeline", label: "Timeline" },
   { value: "chiusura", label: "Chiusura" },
 ] as const;
@@ -261,6 +263,9 @@ export function ProjectDetailPage() {
         </Tabs.Content>
         <Tabs.Content value="governance" className="focus-visible:outline-none">
           <ProjectGovernanceTab project={p} />
+        </Tabs.Content>
+        <Tabs.Content value="effort" className="focus-visible:outline-none">
+          <EffortTab project={p} />
         </Tabs.Content>
         <Tabs.Content value="timeline" className="focus-visible:outline-none">
           <TimelineTab project={p} />

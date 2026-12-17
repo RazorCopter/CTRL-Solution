@@ -5,6 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   BookMarked,
   ChevronDown,
+  Clock,
   Columns3,
   Gavel,
   Contact,
@@ -36,6 +37,7 @@ const NAV = [
   { to: "/intake", label: "nav.intake", icon: Inbox, group: "nav.groupControls" },
   { to: "/progetti", label: "nav.projects", icon: Columns3 },
   { to: "/debiti", label: "nav.governance", icon: Gavel },
+  { to: "/effort", label: "nav.effort", icon: Clock },
   { to: "/report", label: "nav.reports", icon: FileText, requires: "reports" },
   { to: "/catalogo", label: "nav.catalog", icon: BookMarked, group: "nav.groupConfig" },
   { to: "/anagrafiche", label: "nav.registry", icon: Contact },

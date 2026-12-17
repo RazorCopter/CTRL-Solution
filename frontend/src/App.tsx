@@ -41,6 +41,9 @@ const SessionPage = lazy(() =>
 const GovernancePage = lazy(() =>
   import("@/features/governance/GovernancePage").then((m) => ({ default: m.GovernancePage })),
 );
+const EffortPage = lazy(() =>
+  import("@/features/effort/EffortPage").then((m) => ({ default: m.EffortPage })),
+);
 const ReportsPage = lazy(() =>
   import("@/features/reports/ReportsPage").then((m) => ({ default: m.ReportsPage })),
 );
@@ -110,6 +113,7 @@ export default function App() {
             <Route path="/progetti/:projectId/modifica" element={<EditProjectPage />} />
             <Route path="/progetti/:projectId/sessioni/:sessionId" element={<SessionPage />} />
             <Route path="/debiti" element={<GovernancePage />} />
+            <Route path="/effort" element={<EffortPage />} />
             <Route
               path="/report"
               element={canGenerateReports(session) ? <ReportsPage /> : <Navigate to="/" replace />}

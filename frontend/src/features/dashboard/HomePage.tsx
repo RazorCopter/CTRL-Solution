@@ -16,6 +16,7 @@ import { CriticalControls } from "./CriticalControls";
 import { filtersFromSearch, filtersToSearch, type DashboardFilters } from "./filters";
 import { FiltersBar } from "./FiltersBar";
 import { Heatmap } from "./Heatmap";
+import { LifecyclePipelinePanel } from "./LifecyclePipelinePanel";
 import { useDashboard } from "./queries";
 import { RankingTable } from "./RankingTable";
 import { AgingPanel, DebtsBoardPanel, EffortPanel } from "./SmallPanels";
@@ -134,6 +135,7 @@ export function HomePage() {
   const [search, setSearch] = useSearchParams();
   const filters = useMemo(() => filtersFromSearch(search), [search]);
   const [drill, setDrill] = useState<Drill>(null);
+  const [viewMode, setViewMode] = useState<"kpi" | "pipeline">("kpi");
   const dashboard = useDashboard(filters);
   const anomalies = useList<{ id: string; decision: string }>(
     "anomalies",
@@ -185,11 +187,44 @@ export function HomePage() {
 
       <FiltersBar filters={filters} options={data?.options} onChange={onFilters} />
 
-      {dashboard.isError && !data && (
+      <div role="tablist" aria-label="Vista panoramica" className="flex gap-2">
+        <button
+          role="tab"
+          type="button"
+          aria-selected={viewMode === "kpi"}
+          onClick={() => setViewMode("kpi")}
+          className={cn(
+            "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+            viewMode === "kpi"
+              ? "border-accent bg-accent-subtle text-accent"
+              : "border-border bg-card text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Controlli KPI
+        </button>
+        <button
+          role="tab"
+          type="button"
+          aria-selected={viewMode === "pipeline"}
+          onClick={() => setViewMode("pipeline")}
+          className={cn(
+            "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
+            viewMode === "pipeline"
+              ? "border-accent bg-accent-subtle text-accent"
+              : "border-border bg-card text-muted-foreground hover:text-foreground",
+          )}
+        >
+          Pipeline & Carico
+        </button>
+      </div>
+
+      {viewMode === "pipeline" && <LifecyclePipelinePanel filters={filters} />}
+
+      {viewMode === "kpi" && dashboard.isError && !data && (
         <ErrorState title="Dati KPI non disponibili" detail="Controlla i filtri e riprova." />
       )}
-      {dashboard.isLoading && <LoadingState rows={6} />}
-      {data && (
+      {viewMode === "kpi" && dashboard.isLoading && <LoadingState rows={6} />}
+      {viewMode === "kpi" && data && (
         <div
           className={cn("space-y-6 transition-opacity", dashboard.isFetching && "opacity-60")}
           aria-busy={dashboard.isFetching}

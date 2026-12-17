@@ -1,7 +1,7 @@
 # STATO SVILUPPO - Controlli Solution
 
 > File di ripresa del lavoro. **Aggiornarlo alla fine di ogni task/blocco** (riga di stato, commit, test, prossimo passo).
-> Ultimo aggiornamento: 2026-12-17 - **M8.B2 completato** (Motore KPI Lifecycle `domain/lifecycle_kpi.py` + `GET /api/v1/kpi/lifecycle`, query fisse e invarianza M3 verificata). Avanzamento: **~73% (11/15 blocchi)**. Prossimo: **M8.B3** (*Hydrogen · Medium*).
+> Ultimo aggiornamento: 2026-12-17 - **M8.B3 completato** (UI `/effort`, tab `Effort` su progetto, tab `Pipeline & Carico` su Home `/`, Vitest + E2E). Avanzamento: **~80% (12/15 blocchi)**. Prossimo: **M8.B4** (*Hydrogen · Light*).
 
 ## 1. Come riprendere in 2 minuti
 
@@ -37,7 +37,7 @@
 | M5 Hardening / deploy / code | **CHIUSA** | B1 `8fe7beb`, B2 `0bdceff`/`176ceeb`/`47b6ac4`, B2.2 Blocco A `6a9ae92`, B3 `8493e4b`, B2.2 Blocco B `eca5367`, B4 | `docs/M5_ASSESSMENT.md`, `docs/HANDOVER_M5.md`. Gate finale verde: backend 445/445, frontend 56/56 + build, E2E 20/20. |
 | M6 Intake, Ciclo di Vita, Gate & Assegnazione | **CHIUSA** | B1 `d7773d6`, B2 `3d034d2`, B3 `268f89a`, B4 `ae4108d` | `docs/HANDOVER_M6.md`. |
 | M7 Deliverable, Debito Esteso & RAID | **CHIUSA** | B1 `98d461d`, B2 `ee8fbf4`, B3 `2a9e125`, B4 `2b021a7`, B5 `3a86681` | `docs/HANDOVER_M7.md`. |
-| M8 Effort & Cruscotti Lifecycle | **IN CORSO** (B1–B2 completati) | B1 `af422d9`, B2 (in commit) | Prossimo: **M8.B3** (UI `/effort` & Cruscotto Pipeline/Carico — *Hydrogen · Medium*). |
+| M8 Effort & Cruscotti Lifecycle | **IN CORSO** (B1–B3 completati) | B1 `af422d9`, B2 `953a706`, B3 (in commit) | Prossimo: **M8.B4** (Handover M8 — *Hydrogen · Light*). |
 
 ## 3.1 Tracker Evolutiva M6–M9 (tutti i blocchi)
 
@@ -53,8 +53,8 @@
 | **M7.B4** · UI Deliverable, Debiti Estesi, RAID & Timeline | **FATTO** | Hydrogen · Medium | `2b021a7` | Tab `Deliverable & ADR`, `RAID & Verbali`, `Timeline` su `ProjectDetailPage`, filtro/badge origine su `/debiti`, Vitest (63/63) + E2E `deliverables-raid-timeline.spec.ts` |
 | **M7.B5** · Chiusura & Handover M7 | **FATTO** | Hydrogen · Light | *(questo commit)* | `docs/HANDOVER_M7.md` + tracker completo M6–M9 in `STATO_SVILUPPO.md` |
 | **M8.B1** · Effort (Stime & Consuntivo) — Backend | **FATTO** | Hydrogen · Medium | `af422d9` | Modelli `EffortEstimate`, `EffortEntry`, `domain/effort.py` (R13, IL-043), API `/effort/entries`, `/projects/:id/effort`, `/effort/team` (57/57 pytest con security baseline) |
-| **M8.B2** · Motore KPI Lifecycle & `/kpi/lifecycle` | **FATTO** | Neon · Medium | *(questo commit)* | `domain/lifecycle_kpi.py` (pipeline fasi, scadenze multi-origine/RAID/deroghe, effort aggregato, `team_workload` solo `effort.view_team`), query fisse, 0 impatti su M3 |
-| **M8.B3** · UI Effort & Cruscotto Pipeline/Carico | **DA FARE** | Hydrogen · Medium | — | Pagina `/effort` (mio effort + carico team IL-043), tab «Pipeline & Carico» su Home `/`, vista Kanban/Pipeline in `/progetti` + Vitest + E2E |
+| **M8.B2** · Motore KPI Lifecycle & `/kpi/lifecycle` | **FATTO** | Neon · Medium | `953a706` | `domain/lifecycle_kpi.py` (pipeline fasi, scadenze multi-origine/RAID/deroghe, effort aggregato, `team_workload` solo `effort.view_team`), query fisse, 0 impatti su M3 |
+| **M8.B3** · UI Effort & Cruscotto Pipeline/Carico | **FATTO** | Hydrogen · Medium | *(questo commit)* | Pagina `/effort` (mio effort + carico team IL-043), tab `Effort` su progetto, tab `Pipeline & Carico` su Home `/`, Vitest (65/65) + E2E `effort-lifecycle-kpi.spec.ts` |
 | **M8.B4** · Chiusura & Handover M8 | **DA FARE** | Hydrogen · Light | — | `docs/HANDOVER_M8.md` + aggiornamento documentazione |
 | **M9.B1** · Report PDF v2 (`schema_version="2"`) | **DA FARE** | Neon · Medium | — | Estensione `domain/report_payload.py` (0 float) e `reports/render/project.py` (0 query, retrocompatibile con snapshot v1) |
 | **M9.B2** · Regressione Finale, Security & Handover M9 | **DA FARE** | Hydrogen · Light | — | `ci/run-all.sh` completo (backend, frontend, E2E, `pip-audit`, `npm audit`), verifica migrazioni reversibili, `docs/HANDOVER_M9.md` |
