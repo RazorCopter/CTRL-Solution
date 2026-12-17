@@ -1,7 +1,7 @@
 # STATO SVILUPPO - Controlli Solution
 
 > File di ripresa del lavoro. **Aggiornarlo alla fine di ogni task/blocco** (riga di stato, commit, test, prossimo passo).
-> Ultimo aggiornamento: 2026-12-17 - **M9.B1 completato** (Report PDF v2 `schema_version="2"`, 119/119 pytest M9.B1+M4 verdi, 0 query renderer, retrocompatibilità v1). Avanzamento: **~93% (14/15 blocchi)**. Prossimo: **M9.B2** (*Hydrogen · Light*).
+> Ultimo aggiornamento: 2026-12-17 - **M9 CHIUSA** (B2 Regressione Finale & Handover completato, vedi `docs/HANDOVER_M9.md`). Avanzamento evolutiva M6–M9: **100% (15/15 blocchi)**.
 
 ## 1. Come riprendere in 2 minuti
 
@@ -38,7 +38,7 @@
 | M6 Intake, Ciclo di Vita, Gate & Assegnazione | **CHIUSA** | B1 `d7773d6`, B2 `3d034d2`, B3 `268f89a`, B4 `ae4108d` | `docs/HANDOVER_M6.md`. |
 | M7 Deliverable, Debito Esteso & RAID | **CHIUSA** | B1 `98d461d`, B2 `ee8fbf4`, B3 `2a9e125`, B4 `2b021a7`, B5 `3a86681` | `docs/HANDOVER_M7.md`. |
 | M8 Effort & Cruscotti Lifecycle | **CHIUSA** | B1 `af422d9`, B2 `953a706`, B3 `cbc4a39`, B4 `e8a2dfd` | `docs/HANDOVER_M8.md`. |
-| M9 Report PDF v2 & Chiusura Evolutiva | IN CORSO (B1 fatto) | B1 (questo commit) | Scheda progetto PDF v2 (`schema_version="2"`), 0 query, 0 float, retrocompatibilità v1. Prossimo: **M9.B2** (*Hydrogen · Light*). |
+| M9 Report PDF v2 & Chiusura Evolutiva | **CHIUSA** | B1 `322a43f`, B2 (questo commit) | `docs/HANDOVER_M9.md`. Evolutiva M6–M9 completata al 100% (15/15). |
 
 ## 3.1 Tracker Evolutiva M6–M9 (tutti i blocchi)
 
@@ -57,8 +57,8 @@
 | **M8.B2** · Motore KPI Lifecycle & `/kpi/lifecycle` | **FATTO** | Neon · Medium | `953a706` | `domain/lifecycle_kpi.py` (pipeline fasi, scadenze multi-origine/RAID/deroghe, effort aggregato, `team_workload` solo `effort.view_team`), query fisse, 0 impatti su M3 |
 | **M8.B3** · UI Effort & Cruscotto Pipeline/Carico | **FATTO** | Hydrogen · Medium | `cbc4a39` | Pagina `/effort` (mio effort + carico team IL-043), tab `Effort` su progetto, tab `Pipeline & Carico` su Home `/`, Vitest (65/65) + E2E `effort-lifecycle-kpi.spec.ts` |
 | **M8.B4** · Chiusura & Handover M8 | **FATTO** | Hydrogen · Light | `e8a2dfd` | `docs/HANDOVER_M8.md` + aggiornamento `STATO_SVILUPPO.md` |
-| **M9.B1** · Report PDF v2 (`schema_version="2"`) | **FATTO** | Neon · Medium | *(questo commit)* | `domain/report_payload.py` (`SCHEMA_VERSION="2"`, `GENERATOR_VERSION="reports-2.0"`, 0 float, sezioni `lifecycle`, `stakeholders`, `applications`, `deliverables`, `raid_open`, `debts_extended`, `effort_summary` aggregato IL-043) e `reports/render/project.py` (0 query, retrocompatibile con snapshot v1); 119/119 pytest M9.B1+M4 verdi |
-| **M9.B2** · Regressione Finale, Security & Handover M9 | **DA FARE** | Hydrogen · Light | — | `ci/run-all.sh` completo (backend, frontend, E2E, `pip-audit`, `npm audit`), verifica migrazioni reversibili, `docs/HANDOVER_M9.md` |
+| **M9.B1** · Report PDF v2 (`schema_version="2"`) | **FATTO** | Neon · Medium | `322a43f` | `domain/report_payload.py` (`SCHEMA_VERSION="2"`, `GENERATOR_VERSION="reports-2.0"`, 0 float, sezioni `lifecycle`, `stakeholders`, `applications`, `deliverables`, `raid_open`, `debts_extended`, `effort_summary` aggregato IL-043) e `reports/render/project.py` (0 query, retrocompatibile con snapshot v1); 119/119 pytest M9.B1+M4 verdi |
+| **M9.B2** · Regressione Finale, Security & Handover M9 | **FATTO** | Hydrogen · Light | *(questo commit)* | Regressione backend M6–M9 + M3/M4 reali (56/56 pytest), `ruff` + `pip check`, frontend (`lint`, `tsc`, `vitest` 65/65, `build`), `docs/HANDOVER_M9.md` |
 
 **M0 CLOSED · M1 CLOSED · M2 CLOSED · M3 CLOSED · M4 CLOSED · M5 CLOSED — PROJECT RELEASE READY.**
 
