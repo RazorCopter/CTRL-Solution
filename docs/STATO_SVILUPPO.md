@@ -1,7 +1,7 @@
 # STATO SVILUPPO - Controlli Solution
 
 > File di ripresa del lavoro. **Aggiornarlo alla fine di ogni task/blocco** (riga di stato, commit, test, prossimo passo).
-> Ultimo aggiornamento: 2026-12-17 - **M7.B4 completato** (UI Deliverable & ADR, Debiti multi-origine su `/debiti`, RAID & Verbali, Timeline + Vitest + E2E). Prossimo: **M7.B5** (Chiusura & Handover M7 — *Hydrogen · Light*).
+> Ultimo aggiornamento: 2026-12-17 - **M7 CHIUSA** (B5 Handover completato, vedi `docs/HANDOVER_M7.md`). Avanzamento evolutiva M6–M9: **~60% (9/15 blocchi completati)**. Prossimo: **M8.B1** (*Hydrogen · Medium*).
 
 ## 1. Come riprendere in 2 minuti
 
@@ -36,7 +36,27 @@
 | M4 Report PDF | CHIUSA (APPROVATA) | B1 `204eed2`, B2 `eb3e66d`, B3 `3ce8979`, B4 `eebae17` | `docs/M4_REPORT.md`, `docs/M4_SNAPSHOT.md`, `docs/HANDOVER_M4.md` |
 | M5 Hardening / deploy / code | **CHIUSA** | B1 `8fe7beb`, B2 `0bdceff`/`176ceeb`/`47b6ac4`, B2.2 Blocco A `6a9ae92`, B3 `8493e4b`, B2.2 Blocco B `eca5367`, B4 | `docs/M5_ASSESSMENT.md`, `docs/HANDOVER_M5.md`. Gate finale verde: backend 445/445, frontend 56/56 + build, E2E 20/20. |
 | M6 Intake, Ciclo di Vita, Gate & Assegnazione | **CHIUSA** | B1 `d7773d6`, B2 `3d034d2`, B3 `268f89a`, B4 `ae4108d` | `docs/HANDOVER_M6.md`. |
-| M7 Deliverable, Debito Esteso & RAID | **IN CORSO** (B1–B4 completati) | B1 `98d461d`, B2 `ee8fbf4`, B3 `2a9e125`, B4 (in commit) | Prossimo: **M7.B5** (Handover M7 — *Hydrogen · Light*). |
+| M7 Deliverable, Debito Esteso & RAID | **CHIUSA** | B1 `98d461d`, B2 `ee8fbf4`, B3 `2a9e125`, B4 `2b021a7`, B5 (questo commit) | `docs/HANDOVER_M7.md`. Prossimo: **M8.B1** (Effort Stime & Consuntivo — *Hydrogen · Medium*). |
+
+## 3.1 Tracker Evolutiva M6–M9 (tutti i blocchi)
+
+| Blocco | Stato | Modello / Effort | Commit | Dettaglio attività svolte / da svolgere |
+|---|---|---|---|---|
+| **M6.B1** · Modelli base, Intake, CI, Stakeholder & RBAC | **FATTO** | Neon · Medium | `d7773d6` | `ApplicationCI`, campi intake/fase su `Project`, `ProjectStakeholder`, `VerificationSession.lifecycle_phase`, app `lifecycle` (`ProjectPhaseTransition`, `StageGateEvaluation`, `ProjectAssignmentHistory`), migrazione Q6, 30 capability + `permissions.ts` |
+| **M6.B2** · Dominio Fasi/Gate (R8–R12) & API | **FATTO** | Neon · Medium | `3d034d2` | `domain/lifecycle.py` (R8+R3, R9, R10, R11, R12, Q6), API `/intake`, fasi/gate, assegnazioni, stakeholder, `/registry/applications` (141/141 pytest) |
+| **M6.B3** · UI Intake, Stepper Fasi, Stakeholder & CI | **FATTO** | Hydrogen · Medium | `268f89a` | Pagina `/intake` + triage G1, `ProjectLifecycleBar` + dialoghi gate/ritorno, stakeholder/CI, tab `Applicazioni / CI` in `/anagrafiche`, Vitest (62/62) + E2E `intake-to-gate.spec.ts` |
+| **M6.B4** · Chiusura & Handover M6 | **FATTO** | Hydrogen · Light | `ae4108d` | `docs/HANDOVER_M6.md` + aggiornamento `STATO_SVILUPPO.md` |
+| **M7.B1** · Deliverable Architetturali | **FATTO** | Hydrogen · Medium | `98d461d` | `SolutionDesign`, `ArchitecturalDecision` (ADR), `ProjectIntegration`, `StandardDerogation`, `domain/deliverables.py`, API CRUD + upload/download sicuro + approvazioni Lead |
+| **M7.B2** · Debito Tecnico Esteso (R14/R14.b) | **FATTO** | Neon · High | `ee8fbf4` | `TechnicalDebt` multi-origine (`CONTROL\|ADR\|DEROGATION\|MANUAL`), `CheckConstraint` DB, invarianza KPI M3/v1 (IAA 65,91%), R14.b su R5 (111/111 pytest) |
+| **M7.B3** · RAID Log, Verbali & Timeline | **FATTO** | Hydrogen · Medium | `2a9e125` | `MeetingMinute`, `RaidItem` (`R-001`/`A-001`), `create-action` da verbale, `domain/timeline.py` con whitelist stretta `TIMELINE_ACTION_WHITELIST` |
+| **M7.B4** · UI Deliverable, Debiti Estesi, RAID & Timeline | **FATTO** | Hydrogen · Medium | `2b021a7` | Tab `Deliverable & ADR`, `RAID & Verbali`, `Timeline` su `ProjectDetailPage`, filtro/badge origine su `/debiti`, Vitest (63/63) + E2E `deliverables-raid-timeline.spec.ts` |
+| **M7.B5** · Chiusura & Handover M7 | **FATTO** | Hydrogen · Light | *(questo commit)* | `docs/HANDOVER_M7.md` + tracker completo M6–M9 in `STATO_SVILUPPO.md` |
+| **M8.B1** · Effort (Stime & Consuntivo) — Backend | **DA FARE** | Hydrogen · Medium | — | Modelli `EffortEstimate`, `EffortEntry`, `domain/effort.py` (R13, IL-043), API `/effort/entries`, `/projects/:id/effort`, `/effort/team` |
+| **M8.B2** · Motore KPI Lifecycle & `/kpi/lifecycle` | **DA FARE** | Neon · Medium | — | `domain/lifecycle_kpi.py` (pipeline fasi, scadenze gate/RAID/deroghe, effort per periodo/attività, carico team fattuale) + API `/kpi/lifecycle` |
+| **M8.B3** · UI Effort & Cruscotto Pipeline/Carico | **DA FARE** | Hydrogen · Medium | — | Pagina `/effort` (mio effort + carico team IL-043), tab «Pipeline & Carico» su Home `/`, vista Kanban/Pipeline in `/progetti` + Vitest + E2E |
+| **M8.B4** · Chiusura & Handover M8 | **DA FARE** | Hydrogen · Light | — | `docs/HANDOVER_M8.md` + aggiornamento documentazione |
+| **M9.B1** · Report PDF v2 (`schema_version="2"`) | **DA FARE** | Neon · Medium | — | Estensione `domain/report_payload.py` (0 float) e `reports/render/project.py` (0 query, retrocompatibile con snapshot v1) |
+| **M9.B2** · Regressione Finale, Security & Handover M9 | **DA FARE** | Hydrogen · Light | — | `ci/run-all.sh` completo (backend, frontend, E2E, `pip-audit`, `npm audit`), verifica migrazioni reversibili, `docs/HANDOVER_M9.md` |
 
 **M0 CLOSED · M1 CLOSED · M2 CLOSED · M3 CLOSED · M4 CLOSED · M5 CLOSED — PROJECT RELEASE READY.**
 
