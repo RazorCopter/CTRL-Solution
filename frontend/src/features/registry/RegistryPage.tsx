@@ -34,8 +34,14 @@ interface Person extends WithVersion {
   kind: "PM" | "ARCHITETTO" | "ALTRO";
   email: string;
 }
+interface ApplicationCI extends WithVersion {
+  code: string;
+  name: string;
+  domain_area: string;
+  criticality: "ALTA" | "MEDIA" | "BASSA";
+}
 
-type Entity = Office | Supplier | Person;
+type Entity = Office | Supplier | Person | ApplicationCI;
 
 interface DeleteResult {
   deleted: boolean;
@@ -368,10 +374,110 @@ function PersonForm({
   );
 }
 
+function ApplicationCIForm({
+  initial,
+  onSaved,
+  onCancel,
+}: {
+  initial: ApplicationCI | null;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [code, setCode] = useState(initial?.code ?? "");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [domainArea, setDomainArea] = useState(initial?.domain_area ?? "");
+  const [criticality, setCriticality] = useState<"ALTA" | "MEDIA" | "BASSA">(
+    initial?.criticality ?? "MEDIA",
+  );
+
+  const save = useMutation({
+    mutationFn: () => {
+      const payload = {
+        code: code.trim(),
+        name: name.trim(),
+        domain_area: domainArea.trim(),
+        criticality,
+      };
+      return initial
+        ? api.patch(`/registry/applications/${initial.id}`, {
+            ...payload,
+            expected_version: initial.version,
+          })
+        : api.post("/registry/applications", payload);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["/registry/applications"] });
+      await queryClient.invalidateQueries({ queryKey: ["applications"] });
+      onSaved();
+    },
+  });
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Codice CI / APM" required>
+          <Input
+            required
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="Es. APM-001"
+          />
+        </Field>
+        <Field label="Criticità" required>
+          <Select
+            value={criticality}
+            onChange={(e) => setCriticality(e.target.value as "ALTA" | "MEDIA" | "BASSA")}
+          >
+            <option value="ALTA">Alta</option>
+            <option value="MEDIA">Media</option>
+            <option value="BASSA">Bassa</option>
+          </Select>
+        </Field>
+      </div>
+      <Field label="Nome applicazione" required>
+        <Input
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Es. Core Pagamenti"
+        />
+      </Field>
+      <Field label="Ambito / Dominio">
+        <Input
+          value={domainArea}
+          onChange={(e) => setDomainArea(e.target.value)}
+          placeholder="Es. Pagamenti"
+        />
+      </Field>
+      {save.isError && <p className="text-sm text-danger">{errorMessage(save.error)}</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={save.isPending}>
+          Annulla
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={!code.trim() || !name.trim() || save.isPending}
+        >
+          {save.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />} Salva
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 const TABS = [
   { id: "offices", label: "Uffici Change" },
   { id: "suppliers", label: "Fornitori" },
   { id: "persons", label: "Persone" },
+  { id: "applications", label: "Applicazioni / CI" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -386,7 +492,12 @@ export function RegistryPage() {
   const offices = useList<Office>("offices", "/registry/offices", tab === "offices");
   const suppliers = useList<Supplier>("suppliers", "/registry/suppliers", true);
   const persons = useList<Person>("persons", "/registry/persons", tab === "persons");
-  const active = { offices, suppliers, persons }[tab];
+  const applications = useList<ApplicationCI>(
+    "applications",
+    "/registry/applications",
+    tab === "applications",
+  );
+  const active = { offices, suppliers, persons, applications }[tab];
 
   const closeEditor = () => setEditing(null);
 
@@ -440,6 +551,25 @@ export function RegistryPage() {
         <RowActions
           row={row.original}
           path="/registry/persons"
+          canWrite={canWrite}
+          onEdit={setEditing}
+        />
+      ),
+    },
+  ];
+  const applicationColumns: ColumnDef<ApplicationCI>[] = [
+    { accessorKey: "code", header: "Codice CI" },
+    { accessorKey: "name", header: "Nome" },
+    { accessorKey: "domain_area", header: "Ambito", cell: (c) => c.getValue<string>() || "-" },
+    { accessorKey: "criticality", header: "Criticità" },
+    { accessorKey: "active", header: "Attivo", cell: (c) => yesNo(c.getValue<boolean>()) },
+    {
+      id: "actions",
+      header: "",
+      cell: ({ row }) => (
+        <RowActions
+          row={row.original}
+          path="/registry/applications"
           canWrite={canWrite}
           onEdit={setEditing}
         />
@@ -518,6 +648,14 @@ export function RegistryPage() {
           fitWidth
         />
       )}
+      {tab === "applications" && applications.data && (
+        <DataTable
+          data={filterActive(applications.data) ?? []}
+          columns={applicationColumns}
+          emptyLabel="Nessuna applicazione / CI."
+          fitWidth
+        />
+      )}
       {editing && tab === "offices" && (
         <Modal
           open
@@ -553,6 +691,19 @@ export function RegistryPage() {
         >
           <PersonForm
             initial={editing === "new" ? null : (editing as Person)}
+            onSaved={closeEditor}
+            onCancel={closeEditor}
+          />
+        </Modal>
+      )}
+      {editing && tab === "applications" && (
+        <Modal
+          open
+          onOpenChange={(v) => !v && closeEditor()}
+          title={editing === "new" ? "Nuova applicazione / CI" : "Modifica applicazione / CI"}
+        >
+          <ApplicationCIForm
+            initial={editing === "new" ? null : (editing as ApplicationCI)}
             onSaved={closeEditor}
             onCancel={closeEditor}
           />

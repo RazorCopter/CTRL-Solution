@@ -22,6 +22,7 @@ import { ProjectRemediationCard } from "./ProjectRemediationCard";
 import { useProject } from "./queries";
 import { SessionsTab } from "./SessionsTab";
 import { ProjectGovernanceTab } from "./ProjectGovernanceTab";
+import { ProjectLifecycleBar } from "./LifecyclePanel";
 import { IaaGauge, NextVerificationChip } from "./ui";
 
 const TABS = [
@@ -127,6 +128,7 @@ export function ProjectDetailPage() {
             <h1 className="mt-1 break-words text-3xl font-semibold tracking-tight">{p.name}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <StatusBadge status={p.status} />
+              {p.lifecycle_phase && <StatusBadge status={p.lifecycle_phase} />}
               {p.archived && (
                 <Hint
                   side="right"
@@ -209,6 +211,8 @@ export function ProjectDetailPage() {
       </header>
 
       <ProjectRemediationCard project={p} onSuccess={() => setFlash({ remediated: true })} />
+
+      <ProjectLifecycleBar project={p} />
 
       <Tabs.Root
         value={tab}

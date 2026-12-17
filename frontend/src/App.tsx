@@ -18,6 +18,9 @@ import {
 const HomePage = lazy(() =>
   import("@/features/dashboard/HomePage").then((m) => ({ default: m.HomePage })),
 );
+const IntakePage = lazy(() =>
+  import("@/features/intake/IntakePage").then((m) => ({ default: m.IntakePage })),
+);
 const ProjectsPage = lazy(() =>
   import("@/features/projects/ProjectsPage").then((m) => ({ default: m.ProjectsPage })),
 );
@@ -91,6 +94,7 @@ export default function App() {
         <Routes>
           <Route element={<AppShell onOpenCommandPalette={() => setPaletteOpen(true)} />}>
             <Route path="/" element={<HomePage />} />
+            <Route path="/intake" element={<IntakePage />} />
             <Route path="/progetti" element={<ProjectsPage />} />
             <Route
               path="/progetti/nuovo"

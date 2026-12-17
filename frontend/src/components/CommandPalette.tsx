@@ -17,6 +17,7 @@ import { useList } from "@/lib/useList";
 
 const ACTIONS = [
   { to: "/", label: "nav.dashboard" },
+  { to: "/intake", label: "nav.intake" },
   { to: "/progetti", label: "nav.projects" },
   { to: "/progetti/nuovo", label: "nav.newProject", requires: "create" },
   { to: "/debiti", label: "nav.governance" },

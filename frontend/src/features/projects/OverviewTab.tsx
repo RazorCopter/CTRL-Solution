@@ -8,6 +8,7 @@ import { PROJECT_TYPE_LABEL, SCOPE_LABEL } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
 
 import { ApplicabilityDialog } from "./ApplicabilityDialog";
+import { StakeholdersAndCisSection } from "./LifecyclePanel";
 import type { ProjectDetail } from "./types";
 import { DefinitionList, SectionCard } from "./ui";
 
@@ -177,6 +178,8 @@ export function OverviewTab({ project: p }: { project: ProjectDetail }) {
           ))}
         </ul>
       </SectionCard>
+
+      <StakeholdersAndCisSection project={p} />
     </div>
   );
 }

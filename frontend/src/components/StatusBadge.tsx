@@ -39,6 +39,25 @@ const LABELS: Record<string, string> = {
   CERTIFICATO: "Certificato",
   CHIUSO_CON_DEBITI: "Chiuso con debiti",
   CHIUSO_CON_DEROGA: "Chiuso con deroga Board",
+  // M6: ciclo di vita, triage, gate e criticità
+  INTAKE: "Intake",
+  ANALISI: "Analisi",
+  SOLUTION_DESIGN: "Solution Design",
+  REALIZZAZIONE: "Realizzazione",
+  TEST: "Test",
+  GO_LIVE: "Go-live",
+  CHIUSURA: "Chiusura",
+  DA_VALUTARE: "Da valutare",
+  ACCETTATA: "Accettata",
+  RIFIUTATA: "Rifiutata",
+  NON_AVVIATO: "Non avviato",
+  IN_VALUTAZIONE: "In valutazione",
+  APPROVATO: "Approvato",
+  APPROVATO_CON_RISERVA: "Approvato con riserva",
+  RESPINTO: "Respinto",
+  ALTA: "Alta",
+  MEDIA: "Media",
+  BASSA: "Bassa",
 };
 
 // Colore + testo (mai solo colore): l'icona/testo resta leggibile anche per i daltonici.
@@ -65,6 +84,16 @@ const TONES: Record<string, Tone> = {
   CHIUSO_CON_DEBITI: "warn",
   CHIUSO_CON_DEROGA: "warn",
   RESPINTA: "danger",
+  DA_VALUTARE: "warn",
+  ACCETTATA: "ok",
+  RIFIUTATA: "danger",
+  APPROVATO: "ok",
+  APPROVATO_CON_RISERVA: "warn",
+  RESPINTO: "danger",
+  IN_VALUTAZIONE: "warn",
+  ALTA: "danger",
+  MEDIA: "warn",
+  BASSA: "neutral",
 };
 
 export function StatusBadge({ status }: { status: string }) {

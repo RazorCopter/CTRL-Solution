@@ -19,6 +19,7 @@
   },
   "nav": {
     "dashboard": "Panoramica",
+    "intake": "Intake & Triage",
     "projects": "Progetti",
     "newProject": "Nuovo progetto",
     "governance": "Debiti & Board",
@@ -29,7 +30,7 @@
     "audit": "Audit",
     "admin": "Amministrazione",
     "groupOverview": "Panoramica",
-    "groupControls": "Controlli",
+    "groupControls": "Progetti & Governance",
     "groupConfig": "Configurazione",
     "openMenu": "Apri il menu di navigazione",
     "closeMenu": "Chiudi il menu di navigazione"

@@ -9,6 +9,7 @@ import {
   Gavel,
   Contact,
   FileText,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -32,7 +33,8 @@ import { APP_VERSION } from "@/lib/version";
 
 const NAV = [
   { to: "/", label: "nav.dashboard", icon: LayoutDashboard, group: "nav.groupOverview" },
-  { to: "/progetti", label: "nav.projects", icon: Columns3, group: "nav.groupControls" },
+  { to: "/intake", label: "nav.intake", icon: Inbox, group: "nav.groupControls" },
+  { to: "/progetti", label: "nav.projects", icon: Columns3 },
   { to: "/debiti", label: "nav.governance", icon: Gavel },
   { to: "/report", label: "nav.reports", icon: FileText, requires: "reports" },
   { to: "/catalogo", label: "nav.catalog", icon: BookMarked, group: "nav.groupConfig" },

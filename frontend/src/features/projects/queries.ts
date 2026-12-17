@@ -4,12 +4,15 @@ import { ApiError, api } from "@/lib/api";
 import { useList } from "@/lib/useList";
 
 import type {
+  ApplicationCI,
   Architect,
   CatalogVersionRef,
   MatrixData,
   Office,
   PersonRef,
   ProjectDetail,
+  ProjectLifecycleDetail,
+  ProjectStakeholderRow,
   SessionDetail,
   SessionSummary,
   SupplierRef,
@@ -54,15 +57,40 @@ export const useSuppliers = () =>
 export const useArchitects = () => useList<Architect>("architects", "/registry/architects");
 export const useCatalogVersions = () =>
   useList<CatalogVersionRef>("catalog", "/catalog/versions?status=PUBLISHED");
+export const useApplicationCIs = () =>
+  useList<ApplicationCI>("applications", "/registry/applications?active=true");
+
+export function useProjectLifecycle(projectId: string | undefined) {
+  return useQuery({
+    queryKey: ["project-lifecycle", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<ProjectLifecycleDetail>(`/projects/${projectId}/lifecycle`),
+  });
+}
+
+export function useProjectStakeholders(projectId: string | undefined) {
+  return useQuery({
+    queryKey: ["project-stakeholders", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<ProjectStakeholderRow[]>(`/projects/${projectId}/stakeholders`),
+  });
+}
 
 /** Dopo una scrittura si ricaricano progetto, sessioni, matrice ed elenco progetti. */
 export function useRefreshProject() {
   const queryClient = useQueryClient();
   return async () => {
     await Promise.all(
-      ["projects", "project", "project-sessions", "project-matrix", "session"].map((key) =>
-        queryClient.invalidateQueries({ queryKey: [key] }),
-      ),
+      [
+        "projects",
+        "project",
+        "project-sessions",
+        "project-matrix",
+        "project-lifecycle",
+        "project-stakeholders",
+        "intake",
+        "session",
+      ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
     );
   };
 }

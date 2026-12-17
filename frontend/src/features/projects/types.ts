@@ -11,6 +11,8 @@ export interface ProjectRow {
   demand_id: string;
   name: string;
   status: string;
+  lifecycle_phase?: LifecyclePhase;
+  triage_status?: TriageStatus;
   change_office: string | null;
   change_office_name: string | null;
   pm: string | null;
@@ -58,6 +60,14 @@ export interface ProjectDetail extends ProjectRow {
   catalog_version: string;
   co_architects: { id: number; name: string }[];
   suppliers: { id: string; name: string }[];
+  applications?: { id: string; code: string; name: string; criticality: string }[];
+  sponsor?: string | null;
+  sponsor_name?: string | null;
+  intake_requester?: string;
+  intake_requested_at?: string | null;
+  intake_reason?: string;
+  intake_priority?: string;
+  triage_notes?: string;
   links: ProjectLink[];
   controls: ProjectControl[];
   iaa: string | null;
@@ -113,6 +123,91 @@ export interface ClosureState {
   can_close: boolean;
   /** Riapertura di un progetto CHIUSO, riservata all'Admin (`projects.reopen`). */
   can_reopen: boolean;
+}
+
+export type LifecyclePhase =
+  | "INTAKE"
+  | "ANALISI"
+  | "SOLUTION_DESIGN"
+  | "REALIZZAZIONE"
+  | "TEST"
+  | "GO_LIVE"
+  | "CHIUSURA";
+
+export type TriageStatus = "DA_VALUTARE" | "ACCETTATA" | "RIFIUTATA" | "IN_ATTESA";
+
+export interface ApplicationCI {
+  id: string;
+  code: string;
+  name: string;
+  domain_area: string;
+  criticality: "ALTA" | "MEDIA" | "BASSA";
+  active: boolean;
+  version: number;
+}
+
+export interface ProjectStakeholderRow {
+  id: string;
+  project: string;
+  person: string;
+  person_name: string;
+  person_email: string;
+  role: string;
+  notes: string;
+  version: number;
+}
+
+export interface PhaseTransitionRow {
+  id: string;
+  from_phase: string;
+  to_phase: string;
+  transitioned_at: string;
+  transitioned_by: number | null;
+  transitioned_by_name: string | null;
+  gate_outcome: string;
+  notes: string;
+}
+
+export interface GateEvaluationResult {
+  gate_code: string;
+  target_phase?: LifecyclePhase;
+  can_pass: boolean;
+  overridable: boolean;
+  items: ChecklistItem[];
+  blocking: string[];
+}
+
+export interface AssignmentHistoryRow {
+  id: string;
+  previous_owner: number | null;
+  previous_owner_name: string | null;
+  new_owner: number | null;
+  new_owner_name: string | null;
+  co_architects_snapshot: { id: number; username: string; name: string }[];
+  reason: string;
+  changed_by: number | null;
+  changed_by_name: string | null;
+  changed_at: string;
+}
+
+export interface ProjectLifecycleDetail {
+  project_id: string;
+  lifecycle_phase: LifecyclePhase;
+  triage_status: TriageStatus;
+  version: number;
+  next_gate: GateEvaluationResult | null;
+  can_advance: boolean;
+  can_override_gates: boolean;
+  transitions: PhaseTransitionRow[];
+  gates: {
+    id: string;
+    gate_code: string;
+    status: string;
+    evaluated_at: string | null;
+    evaluated_by_name: string | null;
+    notes: string;
+  }[];
+  assignments: AssignmentHistoryRow[];
 }
 
 export type SessionStatus = "PIANIFICATA" | "ESEGUITA" | "ANNULLATA";
