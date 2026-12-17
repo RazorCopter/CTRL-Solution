@@ -21,6 +21,7 @@ from core.permissions import (
     can_record_board,
 )
 from domain import governance
+from lifecycle.models import ArchitecturalDecision, StandardDerogation
 from projects.models import Project
 from registry.models import Person
 
@@ -28,7 +29,12 @@ from registry.models import Person
 class DebtSerializer(serializers.ModelSerializer):
     project_code = serializers.CharField(source="project.code", read_only=True)
     project_name = serializers.CharField(source="project.name", read_only=True)
-    control_code = serializers.CharField(source="control_key.code", read_only=True)
+    control_code = serializers.CharField(source="control_key.code", read_only=True, default=None)
+    origin_adr_code = serializers.CharField(source="origin_adr.code", read_only=True, default=None)
+    origin_derogation_ref = serializers.CharField(
+        source="origin_derogation.standard_ref", read_only=True, default=None
+    )
+    origin_label = serializers.CharField(read_only=True)
     owner_name = serializers.CharField(source="owner.full_name", read_only=True, default=None)
     overdue = serializers.SerializerMethodField()
     days_to_due = serializers.SerializerMethodField()
@@ -37,9 +43,11 @@ class DebtSerializer(serializers.ModelSerializer):
     class Meta:
         model = TechnicalDebt
         fields = (
-            "id", "project", "project_code", "project_name", "control_code", "external_id",
-            "description", "owner", "owner_name", "due_date", "status", "closed_at", "overdue",
-            "days_to_due", "bucket", "version",
+            "id", "project", "project_code", "project_name", "origin_kind", "origin_label",
+            "control_code", "origin_adr", "origin_adr_code", "origin_derogation",
+            "origin_derogation_ref", "category", "severity", "remediation_plan",
+            "external_id", "description", "owner", "owner_name", "due_date", "status",
+            "closed_at", "overdue", "days_to_due", "bucket", "version",
         )  # fmt: skip
         read_only_fields = fields
 
@@ -59,26 +67,70 @@ class DebtSerializer(serializers.ModelSerializer):
 
 
 class DebtCreateSerializer(serializers.Serializer):
+    origin_kind = serializers.ChoiceField(
+        choices=TechnicalDebt.OriginKind.choices,
+        required=False,
+        default=TechnicalDebt.OriginKind.CONTROL,
+    )
     assessment = serializers.PrimaryKeyRelatedField(
         queryset=ControlAssessment.objects.select_related("session__project", "project_control__definition__key"),
         required=False,
     )
     project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all(), required=False)
-    control = serializers.SlugRelatedField(slug_field="code", queryset=ControlKey.objects.all(), required=False)
+    control = serializers.SlugRelatedField(
+        slug_field="code", queryset=ControlKey.objects.all(), required=False, allow_null=True
+    )
+    origin_adr = serializers.PrimaryKeyRelatedField(
+        queryset=ArchitecturalDecision.objects.select_related("project"),
+        required=False,
+        allow_null=True,
+    )
+    origin_derogation = serializers.PrimaryKeyRelatedField(
+        queryset=StandardDerogation.objects.select_related("project"),
+        required=False,
+        allow_null=True,
+    )
+    category = serializers.ChoiceField(
+        choices=TechnicalDebt.Category.choices, allow_blank=True, required=False, default=""
+    )
+    severity = serializers.ChoiceField(
+        choices=TechnicalDebt.Severity.choices,
+        required=False,
+        default=TechnicalDebt.Severity.MEDIA,
+    )
+    remediation_plan = serializers.CharField(allow_blank=True, required=False, default="")
     external_id = serializers.CharField(max_length=40, allow_blank=True, required=False)
     description = serializers.CharField(allow_blank=True, required=False)
     owner = serializers.PrimaryKeyRelatedField(queryset=Person.objects.filter(active=True))
     due_date = serializers.DateField()
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        if "assessment" not in attrs and not ("project" in attrs and "control" in attrs):
-            raise serializers.ValidationError("Indica l'esito oppure progetto e controllo.")
+        origin = attrs.get("origin_kind", TechnicalDebt.OriginKind.CONTROL)
+        if origin == TechnicalDebt.OriginKind.CONTROL:
+            if "assessment" not in attrs and not (attrs.get("project") and attrs.get("control")):
+                raise serializers.ValidationError("Indica l'esito oppure progetto e controllo.")
+        elif origin == TechnicalDebt.OriginKind.ADR:
+            if not attrs.get("origin_adr"):
+                raise serializers.ValidationError({"origin_adr": "Indica l'ADR di origine (R14)."})
+        elif origin == TechnicalDebt.OriginKind.DEROGATION:
+            if not attrs.get("origin_derogation"):
+                raise serializers.ValidationError(
+                    {"origin_derogation": "Indica la deroga di origine (R14)."}
+                )
+        else:  # MANUAL
+            if not attrs.get("project"):
+                raise serializers.ValidationError({"project": "Indica il progetto."})
         return attrs
 
 
 class DebtUpdateSerializer(serializers.Serializer):
     external_id = serializers.CharField(max_length=40, allow_blank=True, required=False)
     description = serializers.CharField(allow_blank=True, required=False)
+    category = serializers.ChoiceField(
+        choices=TechnicalDebt.Category.choices, allow_blank=True, required=False
+    )
+    severity = serializers.ChoiceField(choices=TechnicalDebt.Severity.choices, required=False)
+    remediation_plan = serializers.CharField(allow_blank=True, required=False)
     owner = serializers.PrimaryKeyRelatedField(queryset=Person.objects.filter(active=True), required=False)
     due_date = serializers.DateField(required=False)
 
@@ -93,8 +145,16 @@ class DebtViewSet(
     permission_classes = [ProjectWritePermission]
     serializer_class = DebtSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-    filterset_fields = ("project", "status", "owner")
-    search_fields = ("external_id", "project__code", "project__name", "control_key__code")
+    filterset_fields = ("project", "status", "owner", "origin_kind", "severity", "category")
+    search_fields = (
+        "external_id",
+        "description",
+        "project__code",
+        "project__name",
+        "control_key__code",
+        "origin_adr__code",
+        "origin_derogation__standard_ref",
+    )
     action_permissions = {
         "partial_update": can_manage_debts,
         "close": can_manage_debts,
@@ -102,7 +162,9 @@ class DebtViewSet(
     }
 
     def get_queryset(self):
-        qs = TechnicalDebt.objects.select_related("project", "control_key", "owner")
+        qs = TechnicalDebt.objects.select_related(
+            "project", "control_key", "origin_adr", "origin_derogation", "owner"
+        )
         if self.request.query_params.get("overdue") in ("1", "true"):
             qs = qs.filter(status=TechnicalDebt.Status.APERTO, due_date__lt=timezone.localdate())
         return qs.order_by("due_date", "project__code")
@@ -111,12 +173,33 @@ class DebtViewSet(
         payload = DebtCreateSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         data = payload.validated_data
+        origin = data.get("origin_kind", TechnicalDebt.OriginKind.CONTROL)
         assessment = data.get("assessment")
-        project = assessment.session.project if assessment else data["project"]
+        origin_adr = data.get("origin_adr")
+        origin_derogation = data.get("origin_derogation")
+
+        if assessment is not None:
+            project = assessment.session.project
+        elif origin == TechnicalDebt.OriginKind.ADR and origin_adr is not None:
+            project = data.get("project") or origin_adr.project
+        elif origin == TechnicalDebt.OriginKind.DEROGATION and origin_derogation is not None:
+            project = data.get("project") or origin_derogation.project
+        else:
+            project = data["project"]
+
         if not can_manage_debts(request.user, project):
             raise PermissionDenied("Non puoi registrare debiti tecnici su questo progetto.")
-        control = assessment.project_control.definition.key if assessment else data["control"]
-        if assessment is None and not project.controls.filter(definition__key=control, applicable=True).exists():
+
+        control = (
+            assessment.project_control.definition.key
+            if assessment is not None
+            else data.get("control")
+        )
+        if (
+            origin == TechnicalDebt.OriginKind.CONTROL
+            and assessment is None
+            and not project.controls.filter(definition__key=control, applicable=True).exists()
+        ):
             raise serializers.ValidationError(
                 {"control": "Il controllo non è applicabile a questo progetto."}
             )
@@ -128,6 +211,12 @@ class DebtViewSet(
             external_id=data.get("external_id", ""),
             description=data.get("description", ""),
             assessment=assessment,
+            origin_kind=origin,
+            origin_adr=origin_adr,
+            origin_derogation=origin_derogation,
+            category=data.get("category", ""),
+            severity=data.get("severity", TechnicalDebt.Severity.MEDIA),
+            remediation_plan=data.get("remediation_plan", ""),
         )
         return Response(DebtSerializer(debt, context=self.get_serializer_context()).data, status=201)
 

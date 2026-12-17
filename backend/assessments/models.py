@@ -183,8 +183,57 @@ class TechnicalDebt(TrackedModel):
         APERTO = "APERTO", "Aperto"
         CHIUSO = "CHIUSO", "Chiuso"
 
+    class OriginKind(models.TextChoices):
+        CONTROL = "CONTROL", "Controllo"
+        ADR = "ADR", "ADR"
+        DEROGATION = "DEROGATION", "Deroga standard"
+        MANUAL = "MANUAL", "Manuale"
+
+    class Category(models.TextChoices):
+        ARCHITETTURALE = "ARCHITETTURALE", "Architetturale"
+        SICUREZZA = "SICUREZZA", "Sicurezza"
+        DATI = "DATI", "Dati"
+        INTEGRAZIONE = "INTEGRAZIONE", "Integrazione"
+        DOCUMENTALE = "DOCUMENTALE", "Documentale"
+        OPERATIVO = "OPERATIVO", "Operativo"
+
+    class Severity(models.TextChoices):
+        CRITICA = "CRITICA", "Critica"
+        ALTA = "ALTA", "Alta"
+        MEDIA = "MEDIA", "Media"
+        BASSA = "BASSA", "Bassa"
+
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="debts")
-    control_key = models.ForeignKey(ControlKey, on_delete=models.PROTECT, related_name="debts")
+    origin_kind = models.CharField(
+        max_length=12,
+        choices=OriginKind.choices,
+        default=OriginKind.CONTROL,
+        db_index=True,
+    )
+    control_key = models.ForeignKey(
+        ControlKey, null=True, blank=True, on_delete=models.PROTECT, related_name="debts"
+    )
+    origin_adr = models.ForeignKey(
+        "lifecycle.ArchitecturalDecision",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="debts",
+    )
+    origin_derogation = models.ForeignKey(
+        "lifecycle.StandardDerogation",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="debts",
+    )
+    category = models.CharField(
+        max_length=16, choices=Category.choices, blank=True, default=""
+    )
+    severity = models.CharField(
+        max_length=10, choices=Severity.choices, default=Severity.MEDIA
+    )
+    remediation_plan = models.TextField(blank=True, default="")
     external_id = models.CharField(max_length=40, blank=True, help_text='Es. "#306234"')
     description = models.TextField(blank=True)
     owner = models.ForeignKey(
@@ -203,17 +252,40 @@ class TechnicalDebt(TrackedModel):
     history = HistoricalRecords()
 
     class Meta:
-        ordering = ("project", "control_key__code")
+        ordering = ("project", "origin_kind", "control_key__code", "created_at")
         constraints = [
             models.UniqueConstraint(
                 fields=("project", "external_id"),
                 condition=~models.Q(external_id=""),
                 name="assessments_unique_debt_external_id",
-            )
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(origin_kind="CONTROL") | models.Q(control_key__isnull=False),
+                name="assessments_debt_control_requires_key",  # R14
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(origin_kind="ADR") | models.Q(origin_adr__isnull=False),
+                name="assessments_debt_adr_requires_origin",  # R14
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(origin_kind="DEROGATION")
+                | models.Q(origin_derogation__isnull=False),
+                name="assessments_debt_derogation_requires_origin",  # R14
+            ),
         ]
 
+    @property
+    def origin_label(self) -> str:
+        if self.origin_kind == self.OriginKind.CONTROL and self.control_key_id:
+            return self.control_key.code
+        if self.origin_kind == self.OriginKind.ADR and self.origin_adr_id:
+            return self.origin_adr.code
+        if self.origin_kind == self.OriginKind.DEROGATION and self.origin_derogation_id:
+            return self.origin_derogation.standard_ref
+        return self.get_origin_kind_display()
+
     def __str__(self) -> str:
-        return f"{self.project.code} {self.control_key.code} {self.external_id}"
+        return f"{self.project.code} {self.origin_label} {self.external_id}".strip()
 
 
 class BoardDecision(TrackedModel):

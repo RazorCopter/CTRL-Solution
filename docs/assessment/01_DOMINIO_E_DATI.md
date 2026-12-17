@@ -51,6 +51,7 @@ erDiagram
 - **R5 (Chiusura progetto)**: `ProjectClosure` (`RICHIESTA` → `APPROVATA`/`RESPINTA`, esito `CERTIFICATO` / `CHIUSO_CON_DEBITI` / `CHIUSO_CON_DEROGA`). R5 è più severa di R4: anche `DA_REVISIONARE` blocca la chiusura.
 - **R6 (Catalogo immutabile)**: una `CatalogVersion` `PUBLISHED` o `RETIRED` non permette modifiche/cancellazioni alle sue `ControlDefinition` (`ValidationError` in `save()`/`delete()`). Le evoluzioni creano una nuova bozza.
 - **R7 (Non applicabile motivato)**: `ProjectControl(applicable=False)` ha CheckConstraint DB `projects_na_requires_reason`; `ControlAssessment(outcome=NON_APPLICABILE)` richiede `note` non vuota.
+- **R14 / R14.b (Debito tecnico multi-origine, M7.B2)**: `TechnicalDebt` supporta `origin_kind` (`CONTROL|ADR|DEROGATION|MANUAL`), `control_key` nullable con CheckConstraint DB per origine, `category`, `severity`, `remediation_plan`. R4, KPI M3 (`debts_board`, A13) e snapshot v1 considerano **solo** `origin_kind=CONTROL`; in chiusura R5 (**R14.b**), un debito aperto `ADR`/`DEROGATION`/`MANUAL` blocca `CERTIFICATO` portando a `CHIUSO_CON_DEBITI`, lasciando invariati i progetti con soli debiti da controllo.
 
 ### Semantica KPI consolidata (M3 A1–A17, `docs/M3_KPI.md`)
 - **Perimetro default**: `ATTIVO`, `IN_CHIUSURA`, `SOSPESO` (esclusi `BOZZA`, `CHIUSO` e `archived=True` dal portafoglio corrente).

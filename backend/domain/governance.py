@@ -100,16 +100,22 @@ def _require_writable(project: Project) -> None:
 @transaction.atomic
 def create_debt(
     project: Project,
-    control_key: ControlKey,
+    control_key: ControlKey | None = None,
     *,
     owner: Any,
     due_date: dt.date | None,
     external_id: str = "",
     description: str = "",
     assessment: ControlAssessment | None = None,
+    origin_kind: str = TechnicalDebt.OriginKind.CONTROL,
+    origin_adr: Any = None,
+    origin_derogation: Any = None,
+    category: str = "",
+    severity: str = TechnicalDebt.Severity.MEDIA,
+    remediation_plan: str = "",
     on: dt.date | None = None,
 ) -> TechnicalDebt:
-    """Registra un debito tecnico (owner e scadenza obbligatori) e, se indicato, lo collega all'esito."""
+    """Registra un debito tecnico (R4/R14): da Controllo, ADR, Deroga o apertura Manuale."""
     from domain import sessions as sd
 
     on = on or _today()
@@ -117,27 +123,100 @@ def create_debt(
     if owner is None:
         raise RuleViolation("R4", "L'owner del debito è obbligatorio (R4).", field="owner")
     if due_date is None or due_date < on:
-        raise RuleViolation("R4", "La scadenza del debito è obbligatoria e non può essere passata (R4).", field="due_date")
-    if assessment is not None:
-        _open_session_guard(assessment)
-        if assessment.project_control.project_id != project.pk:
-            raise RuleViolation("R4", "L'esito non appartiene al progetto.", field="assessment")
-    debt = project.debts.filter(control_key=control_key, status=TechnicalDebt.Status.APERTO).first()
-    created = debt is None
-    if created:
-        debt = TechnicalDebt(project=project, control_key=control_key)
+        raise RuleViolation(
+            "R4", "La scadenza del debito è obbligatoria e non può essere passata (R4).", field="due_date"
+        )
+
+    allowed_origins = set(TechnicalDebt.OriginKind.values)
+    if origin_kind not in allowed_origins:
+        raise RuleViolation("R14", f"Origine debito non valida: {origin_kind}.", field="origin_kind")
+
+    cleaned_desc = (description or "").strip()
+    cleaned_plan = (remediation_plan or "").strip()
+
+    if origin_kind == TechnicalDebt.OriginKind.CONTROL:
+        if control_key is None:
+            raise RuleViolation("R14", "Un debito da controllo richiede il controllo (R14).", field="control")
+        if assessment is not None:
+            _open_session_guard(assessment)
+            if assessment.project_control.project_id != project.pk:
+                raise RuleViolation("R4", "L'esito non appartiene al progetto.", field="assessment")
+        debt = project.debts.filter(
+            origin_kind=TechnicalDebt.OriginKind.CONTROL,
+            control_key=control_key,
+            status=TechnicalDebt.Status.APERTO,
+        ).first()
+        created = debt is None
+        if created:
+            debt = TechnicalDebt(
+                project=project,
+                origin_kind=TechnicalDebt.OriginKind.CONTROL,
+                control_key=control_key,
+            )
+    elif origin_kind == TechnicalDebt.OriginKind.ADR:
+        if origin_adr is None:
+            raise RuleViolation("R14", "Un debito da ADR richiede l'ADR di origine (R14).", field="origin_adr")
+        if origin_adr.project_id != project.pk:
+            raise RuleViolation("R14", "L'ADR selezionata non appartiene al progetto.", field="origin_adr")
+        created = True
+        debt = TechnicalDebt(
+            project=project,
+            origin_kind=TechnicalDebt.OriginKind.ADR,
+            origin_adr=origin_adr,
+            control_key=control_key,
+        )
+    elif origin_kind == TechnicalDebt.OriginKind.DEROGATION:
+        if origin_derogation is None:
+            raise RuleViolation(
+                "R14", "Un debito da deroga richiede la deroga di origine (R14).", field="origin_derogation"
+            )
+        if origin_derogation.project_id != project.pk:
+            raise RuleViolation(
+                "R14", "La deroga selezionata non appartiene al progetto.", field="origin_derogation"
+            )
+        created = True
+        debt = TechnicalDebt(
+            project=project,
+            origin_kind=TechnicalDebt.OriginKind.DEROGATION,
+            origin_derogation=origin_derogation,
+            control_key=control_key,
+        )
+    else:  # MANUAL
+        if not cleaned_desc:
+            raise RuleViolation(
+                "R14", "Un debito manuale richiede una descrizione non vuota (R14).", field="description"
+            )
+        if not category:
+            raise RuleViolation(
+                "R14", "Un debito manuale richiede una categoria (R14).", field="category"
+            )
+        created = True
+        debt = TechnicalDebt(
+            project=project,
+            origin_kind=TechnicalDebt.OriginKind.MANUAL,
+            control_key=None,
+        )
+
     debt.owner, debt.due_date = owner, due_date
     if external_id:
         debt.external_id = external_id.strip()
-    if description:
-        debt.description = description.strip()
+    if cleaned_desc:
+        debt.description = cleaned_desc
+    if category:
+        debt.category = category
+    if severity:
+        debt.severity = severity
+    if cleaned_plan:
+        debt.remediation_plan = cleaned_plan
     if assessment is not None and debt.origin_assessment_id is None:
         debt.origin_assessment = assessment
     try:
         with transaction.atomic():
             debt.save()
     except IntegrityError as exc:
-        raise RuleViolation("R4", f"Esiste già un debito {external_id} per questo progetto.", field="external_id") from exc
+        raise RuleViolation(
+            "R4", f"Esiste già un debito {external_id} per questo progetto.", field="external_id"
+        ) from exc
     if assessment is not None:
         assessment.technical_debt = debt
         assessment.due_date = due_date
@@ -148,7 +227,12 @@ def create_debt(
         "TechnicalDebt",
         debt.pk,
         str(debt),
-        {"due_date": due_date.isoformat(), "owner": str(owner), "control": control_key.code},
+        {
+            "due_date": due_date.isoformat(),
+            "owner": str(owner),
+            "origin_kind": debt.origin_kind,
+            "control": control_key.code if control_key else None,
+        },
     )
     return debt
 
@@ -167,7 +251,15 @@ def update_debt(
         raise RuleViolation("R4", "La scadenza non può essere vuota o passata (R4).", field="due_date")
     if "owner" in changes and changes["owner"] is None:
         raise RuleViolation("R4", "L'owner del debito è obbligatorio (R4).", field="owner")
-    for name in ("external_id", "description", "owner", "due_date"):
+    for name in (
+        "external_id",
+        "description",
+        "owner",
+        "due_date",
+        "category",
+        "severity",
+        "remediation_plan",
+    ):
         if name in changes:
             setattr(debt, name, changes[name])
     try:
@@ -176,7 +268,9 @@ def update_debt(
     except IntegrityError as exc:
         raise RuleViolation("R4", "Esiste già un debito con questo identificativo.", field="external_id") from exc
     sd.mark_managed(debt.project)
-    AdminAuditEvent.record("debt.updated", "TechnicalDebt", debt.pk, str(debt), {k: str(v) for k, v in changes.items()})
+    AdminAuditEvent.record(
+        "debt.updated", "TechnicalDebt", debt.pk, str(debt), {k: str(v) for k, v in changes.items()}
+    )
     return debt
 
 
@@ -207,10 +301,18 @@ def delete_debt(debt: TechnicalDebt) -> None:
     _require_writable(debt.project)
     if debt.status == TechnicalDebt.Status.CHIUSO:
         raise RuleViolation("R4", "Un debito chiuso non si elimina: resta nello storico.")
-    project, debt_id, label, control_code = debt.project, debt.pk, str(debt), debt.control_key.code
+    project, debt_id, label = debt.project, debt.pk, str(debt)
+    control_code = debt.control_key.code if debt.control_key_id else None
+    origin_kind = debt.origin_kind
     debt.delete()
     sd.mark_managed(project)
-    AdminAuditEvent.record("debt.deleted", "TechnicalDebt", debt_id, label, {"control": control_code})
+    AdminAuditEvent.record(
+        "debt.deleted",
+        "TechnicalDebt",
+        debt_id,
+        label,
+        {"control": control_code, "origin_kind": origin_kind},
+    )
 
 
 # ── Board ──────────────────────────────────────────────────────────────────
@@ -328,12 +430,15 @@ def schedule_rows(projects: Iterable[Project], on: dt.date | None = None) -> lis
     rows: list[dict[str, Any]] = []
     for project in projects:
         for debt in project.debts.filter(status=TechnicalDebt.Status.APERTO).select_related(
-            "control_key", "owner"
+            "control_key", "origin_adr", "origin_derogation", "owner"
         ):
             rows.append(
                 {
                     "kind": "DEBITO", "id": str(debt.pk), "project": str(project.pk), "project_code": project.code,
-                    "project_name": project.name, "control_code": debt.control_key.code,
+                    "project_name": project.name,
+                    "control_code": debt.control_key.code if debt.control_key_id else None,
+                    "origin_kind": debt.origin_kind, "origin_label": debt.origin_label,
+                    "severity": debt.severity, "category": debt.category,
                     "external_id": debt.external_id, "owner_name": debt.owner.full_name if debt.owner else None,
                     "due_date": debt.due_date, "bucket": bucket_of(debt.due_date, on),
                     "days_to_due": (debt.due_date - on).days if debt.due_date else None,

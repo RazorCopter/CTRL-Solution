@@ -27,6 +27,7 @@ from assessments.models import (
     ControlAssessment,
     Outcome,
     ProjectClosure,
+    TechnicalDebt,
     VerificationSession,
 )
 from core.exceptions import RuleViolation
@@ -79,7 +80,11 @@ def build_checklist(project: Project) -> dict[str, Any]:
     ]
     project_debts = {
         d.control_key_id: d
-        for d in project.debts.filter(status="APERTO").select_related("control_key")
+        for d in project.debts.filter(
+            status="APERTO",
+            origin_kind=TechnicalDebt.OriginKind.CONTROL,
+            control_key__isnull=False,
+        ).select_related("control_key")
         if governance.debt_is_valid(d)
     }  # un debito del progetto sul controllo vale anche se non è collegato all'esito
     no_debt = [
@@ -87,7 +92,14 @@ def build_checklist(project: Project) -> dict[str, Any]:
         for a in other_nc
         if not (governance.debt_is_valid(a.technical_debt) or a.project_control.definition.key_id in project_debts)
     ]
-    open_debts = project.debts.filter(status="APERTO").count()
+    open_control_debts = project.debts.filter(
+        status="APERTO", origin_kind=TechnicalDebt.OriginKind.CONTROL
+    ).count()
+    open_extended_debts = list(
+        project.debts.filter(status="APERTO")
+        .exclude(origin_kind=TechnicalDebt.OriginKind.CONTROL)
+        .select_related("origin_adr", "origin_derogation", "owner")
+    )
 
     items = [
         _item("session", f"Ultima sessione eseguita: #{session.seq}", True, str(session.executed_date)),
@@ -117,14 +129,32 @@ def build_checklist(project: Project) -> dict[str, Any]:
         proposed = Out.CHIUSO_CON_DEROGA
     elif other_nc:
         proposed = Out.CHIUSO_CON_DEBITI
+    elif open_extended_debts:
+        # R14.b (Q7): debiti aperti da ADR/Deroga/Manuali bloccano CERTIFICATO e portano a CHIUSO_CON_DEBITI.
+        proposed = Out.CHIUSO_CON_DEBITI
+        invalid_ext = [d for d in open_extended_debts if not governance.debt_is_valid(d)]
+        items.append(
+            _item(
+                "extended_debts",
+                "Debiti tecnici estesi (ADR/Deroga/Manuali) con owner e scadenza (R14.b)",
+                not invalid_ext,
+                (
+                    f"{len(invalid_ext)} debiti estesi senza owner o scadenza."
+                    if invalid_ext
+                    else f"{len(open_extended_debts)} debiti estesi aperti: chiusura con debiti."
+                ),
+            )
+        )
     else:
         proposed = Out.CERTIFICATO
         items.append(
             _item(
                 "open_debts",
                 "Nessun debito tecnico ancora aperto (certificazione)",
-                open_debts == 0,
-                f"{open_debts} debiti aperti: chiudili prima di certificare." if open_debts else "",
+                open_control_debts == 0,
+                f"{open_control_debts} debiti aperti: chiudili prima di certificare."
+                if open_control_debts
+                else "",
             )
         )
 

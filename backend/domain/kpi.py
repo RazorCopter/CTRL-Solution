@@ -244,7 +244,13 @@ def load_portfolio(project_ids: Iterable[Any] | None = None) -> list[ProjectData
         # esplicitamente per id (report, §1) resta raggiungibile anche se il progetto è archiviato.
         project_qs = project_qs.filter(archived=False)
     session_qs = VerificationSession.objects.filter(status=VerificationSession.Status.ESEGUITA)
-    debt_qs = TechnicalDebt.objects.select_related("control_key", "owner")
+    # M7.B2 (correzione #1): KPI M3 (debts_board, A13, readiness A3) e payload snapshot v1
+    # considerano SOLO i debiti da controllo (`origin_kind=CONTROL`). I debiti ADR/DEROGATION/MANUAL
+    # confluiscono in `/kpi/lifecycle`, nello scadenzario e in `/debiti`.
+    debt_qs = TechnicalDebt.objects.filter(
+        origin_kind=TechnicalDebt.OriginKind.CONTROL,
+        control_key__isnull=False,
+    ).select_related("control_key", "owner")
     if only is not None:
         project_qs, session_qs, debt_qs = (
             project_qs.filter(pk__in=only), session_qs.filter(project_id__in=only), debt_qs.filter(project_id__in=only),

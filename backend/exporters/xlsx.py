@@ -270,9 +270,9 @@ def project_workbook(project: Project, on: dt.date | None = None) -> bytes:
         ws,
         ["Debito", "Controllo", "Descrizione", "Owner", "Scadenza", "Stato", "Chiuso il"],
         [
-            [d.external_id, d.control_key.code, d.description, d.owner.full_name if d.owner else "",
-             d.due_date, d.get_status_display(), d.closed_at]
-            for d in project.debts.select_related("control_key", "owner")
+            [d.external_id, d.control_key.code if d.control_key_id else d.origin_label, d.description,
+             d.owner.full_name if d.owner else "", d.due_date, d.get_status_display(), d.closed_at]
+            for d in project.debts.select_related("control_key", "origin_adr", "origin_derogation", "owner")
         ],
         [14, 10, 50, 22, 13, 10, 18],
     )  # fmt: skip
@@ -389,9 +389,11 @@ def portfolio_workbook(projects: Sequence[Project], on: dt.date | None = None) -
         ws,
         ["Progetto", "Debito", "Controllo", "Descrizione", "Owner", "Scadenza", "Stato"],
         [
-            [d.project.code, d.external_id, d.control_key.code, d.description,
-             d.owner.full_name if d.owner else "", d.due_date, d.get_status_display()]
-            for d in TechnicalDebt.objects.filter(project__in=ids).select_related("project", "control_key", "owner")
+            [d.project.code, d.external_id, d.control_key.code if d.control_key_id else d.origin_label,
+             d.description, d.owner.full_name if d.owner else "", d.due_date, d.get_status_display()]
+            for d in TechnicalDebt.objects.filter(project__in=ids).select_related(
+                "project", "control_key", "origin_adr", "origin_derogation", "owner"
+            )
             .order_by("due_date")
         ],
         [14, 12, 10, 50, 22, 13, 10],
