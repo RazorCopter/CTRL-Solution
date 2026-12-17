@@ -81,3 +81,30 @@ class Person(TrackedModel):
 
     def __str__(self) -> str:
         return self.full_name
+
+
+class ApplicationCI(TrackedModel):
+    """Anagrafica applicazioni / Configuration Item impattati dai progetti (M6.B1)."""
+
+    class Criticality(models.TextChoices):
+        ALTA = "ALTA", "Alta"
+        MEDIA = "MEDIA", "Media"
+        BASSA = "BASSA", "Bassa"
+
+    code = models.CharField(max_length=40, unique=True, help_text="Codice CMDB/APM univoco.")
+    name = models.CharField(max_length=200)
+    domain_area = models.CharField(max_length=120, blank=True)
+    criticality = models.CharField(
+        max_length=10, choices=Criticality.choices, default=Criticality.MEDIA
+    )
+    active = models.BooleanField(default=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("code",)
+        verbose_name = "Applicazione / CI"
+        verbose_name_plural = "Applicazioni / CI"
+
+    def __str__(self) -> str:
+        return f"{self.code} · {self.name}"
+

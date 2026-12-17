@@ -1,7 +1,7 @@
 # STATO SVILUPPO - Controlli Solution
 
 > File di ripresa del lavoro. **Aggiornarlo alla fine di ogni task/blocco** (riga di stato, commit, test, prossimo passo).
-> Ultimo aggiornamento: 2026-11-26 - **M5 CHIUSA (B4, gate di rilascio finale verde). PROGETTO RELEASE READY.** Vedi `docs/HANDOVER_M5.md`.
+> Ultimo aggiornamento: 2026-12-17 - **M6.B1 completato** (modelli base Intake/CI/Stakeholder/Lifecycle, migrazione Q6, RBAC 30 capability + allineamento `permissions.ts`). Vedi `docs/M6_DISCOVERY.md`.
 
 ## 1. Come riprendere in 2 minuti
 
@@ -34,7 +34,8 @@
 | M2a/M2b Censimento, sessioni, governance, chiusura, import UI | CHIUSA | `e2aa748` (IL-030) | `docs/HANDOVER_M2.md`, `HANDOVER_M2a.md` |
 | M3 KPI e dashboard | CHIUSA (approvata) | `6f67708` B1, `4652561` B2, `b16fb06` B3, `cf1ca00` B4, `85fb172` chiusura | `docs/M3_KPI.md`, `docs/HANDOVER_M3.md` |
 | M4 Report PDF | CHIUSA (APPROVATA) | B1 `204eed2`, B2 `eb3e66d`, B3 `3ce8979`, B4 `eebae17` | `docs/M4_REPORT.md`, `docs/M4_SNAPSHOT.md`, `docs/HANDOVER_M4.md` |
-| M5 Hardening / deploy / code | **CHIUSA** | B1 `8fe7beb`, B2 `0bdceff`/`176ceeb`/`47b6ac4`, B2.2 Blocco A `6a9ae92`, B3 `8493e4b`, B2.2 Blocco B `eca5367`, B4 (questo blocco) | `docs/M5_ASSESSMENT.md`, `docs/HANDOVER_M5.md`. Gate finale verde: backend 445/445, frontend 56/56 + build, E2E 20/20, security pulita (residui non bloccanti IL-051/IL-061). |
+| M5 Hardening / deploy / code | **CHIUSA** | B1 `8fe7beb`, B2 `0bdceff`/`176ceeb`/`47b6ac4`, B2.2 Blocco A `6a9ae92`, B3 `8493e4b`, B2.2 Blocco B `eca5367`, B4 | `docs/M5_ASSESSMENT.md`, `docs/HANDOVER_M5.md`. Gate finale verde: backend 445/445, frontend 56/56 + build, E2E 20/20. |
+| M6 Intake, Ciclo di Vita, Gate & Assegnazione | **IN CORSO** (B1 completato) | B1 (in commit) | `docs/M6_DISCOVERY.md` approvata (con integrazioni 1–6 e Q6/Q7). Prossimo: **M6.B2** (Dominio fasi/gate R8–R12 & API). |
 
 **M0 CLOSED · M1 CLOSED · M2 CLOSED · M3 CLOSED · M4 CLOSED · M5 CLOSED — PROJECT RELEASE READY.**
 

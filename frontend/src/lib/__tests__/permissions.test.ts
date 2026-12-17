@@ -6,7 +6,11 @@ import {
   canDecideBoard,
   canManageRegistry,
   canReadPortfolio,
+  canReopenProject,
   canRunImports,
+  canTriageIntake,
+  canViewAggregateEffort,
+  canViewTeamEffort,
   hasCapability,
 } from "@/lib/permissions";
 
@@ -52,5 +56,26 @@ describe("permissions (specchio di backend/core/capabilities.py)", () => {
     const lead = { ...base, capabilities: ["portfolio.read", "board.record", "board.decide"] };
     expect(canDecideBoard(architect)).toBe(false);
     expect(canDecideBoard(lead)).toBe(true);
+  });
+
+  it("M6+: Monitoraggio vede solo effort aggregato (IL-043), triage e team sono del Lead, reopen solo Admin", () => {
+    const mon = { ...base, capabilities: ["portfolio.read", "effort.view_aggregate"] };
+    const lead = {
+      ...base,
+      capabilities: [
+        "portfolio.read",
+        "intake.triage",
+        "effort.view_aggregate",
+        "effort.view_team",
+      ],
+    };
+    const admin = { ...base, capabilities: ["projects.reopen"] };
+    expect(canViewAggregateEffort(mon)).toBe(true);
+    expect(canViewTeamEffort(mon)).toBe(false);
+    expect(canTriageIntake(mon)).toBe(false);
+    expect(canViewTeamEffort(lead)).toBe(true);
+    expect(canTriageIntake(lead)).toBe(true);
+    expect(canReopenProject(lead)).toBe(false);
+    expect(canReopenProject(admin)).toBe(true);
   });
 });

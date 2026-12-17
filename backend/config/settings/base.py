@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "catalog",
     "projects",
     "assessments",
+    "lifecycle",
     "imports",
     "reports",
 ]

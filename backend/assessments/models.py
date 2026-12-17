@@ -17,7 +17,7 @@ from simple_history.models import HistoricalRecords
 
 from catalog.models import ControlKey
 from core.models import TrackedModel
-from projects.models import Project, ProjectControl
+from projects.models import LifecyclePhase, Project, ProjectControl
 from registry.models import ChangeOffice, Person
 
 
@@ -63,6 +63,13 @@ class VerificationSession(TrackedModel):
     legacy_column = models.PositiveSmallIntegerField(
         null=True, blank=True, help_text="Posizione della coppia di colonne nello sheet Excel."
     )
+    lifecycle_phase = models.CharField(
+        max_length=20,
+        choices=LifecyclePhase.choices,
+        blank=True,
+        default="",
+        help_text="Fase del ciclo di vita del progetto alla creazione della sessione (modificabile).",
+    )
     history = HistoricalRecords()
 
     class Meta:
@@ -98,6 +105,8 @@ class VerificationSession(TrackedModel):
                 )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
+        if self._state.adding and not self.lifecycle_phase and self.project_id:
+            self.lifecycle_phase = self.project.lifecycle_phase
         if self.status == self.Status.ESEGUITA and self.executed_date is not None:
             if self.executed_date > dt.date.today():
                 raise ValidationError(

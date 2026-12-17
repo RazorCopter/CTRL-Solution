@@ -26,6 +26,17 @@ MANAGE_PRIVILEGES: Final = "privileges.manage"
 PROJECTS_DELETE: Final = "projects.delete"  # M5 B2.2: elimina/archivia un progetto, solo Admin
 MANAGE_BACKUPS: Final = "backups.manage"  # M5 B2.2: avvia un backup e vede lo storico, solo Admin
 REOPEN_PROJECT: Final = "projects.reopen"  # riapre un progetto CHIUSO, solo Admin
+# M6+: ciclo di vita E2E, intake, gate, effort (IL-043), deliverable e RAID
+INTAKE_SUBMIT: Final = "intake.submit"
+INTAKE_TRIAGE: Final = "intake.triage"
+LIFECYCLE_ADVANCE: Final = "lifecycle.advance"
+GATES_OVERRIDE: Final = "gates.override"
+EFFORT_LOG_OWN: Final = "effort.log_own"
+EFFORT_VIEW_AGGREGATE: Final = "effort.view_aggregate"
+EFFORT_VIEW_TEAM: Final = "effort.view_team"
+DELIVERABLES_MANAGE: Final = "deliverables.manage"
+DELIVERABLES_APPROVE: Final = "deliverables.approve"
+RAID_MANAGE: Final = "raid.manage"
 
 ALL_CAPABILITIES: Final = frozenset(
     {
@@ -49,6 +60,16 @@ ALL_CAPABILITIES: Final = frozenset(
         PROJECTS_DELETE,
         MANAGE_BACKUPS,
         REOPEN_PROJECT,
+        INTAKE_SUBMIT,
+        INTAKE_TRIAGE,
+        LIFECYCLE_ADVANCE,
+        GATES_OVERRIDE,
+        EFFORT_LOG_OWN,
+        EFFORT_VIEW_AGGREGATE,
+        EFFORT_VIEW_TEAM,
+        DELIVERABLES_MANAGE,
+        DELIVERABLES_APPROVE,
+        RAID_MANAGE,
     }
 )
 
@@ -63,15 +84,35 @@ _ARCHITECT_BASE: Final = frozenset(
         REQUEST_CLOSURE,
         GENERATE_REPORTS,
         EXPORT_DATA,
+        INTAKE_SUBMIT,
+        LIFECYCLE_ADVANCE,
+        EFFORT_LOG_OWN,
+        EFFORT_VIEW_AGGREGATE,
+        DELIVERABLES_MANAGE,
+        RAID_MANAGE,
     }
 )
 
 ROLE_DEFAULTS: Final = {
     roles.ADMIN: ALL_CAPABILITIES,
     roles.LEAD_SOLUTION: _ARCHITECT_BASE
-    | frozenset({EDIT_ANY_PROJECT, DECIDE_BOARD, APPROVE_CLOSURE, MANAGE_CATALOG, MANAGE_REGISTRY}),
+    | frozenset(
+        {
+            EDIT_ANY_PROJECT,
+            DECIDE_BOARD,
+            APPROVE_CLOSURE,
+            MANAGE_CATALOG,
+            MANAGE_REGISTRY,
+            INTAKE_TRIAGE,
+            GATES_OVERRIDE,
+            EFFORT_VIEW_TEAM,
+            DELIVERABLES_APPROVE,
+        }
+    ),
     roles.SOLUTION_ARCHITECT: _ARCHITECT_BASE,
-    roles.MONITORAGGIO: frozenset({PORTFOLIO_READ, GENERATE_REPORTS, EXPORT_DATA}),
+    roles.MONITORAGGIO: frozenset(
+        {PORTFOLIO_READ, GENERATE_REPORTS, EXPORT_DATA, EFFORT_VIEW_AGGREGATE}
+    ),
 }
 
 RESERVED_CAPABILITIES: Final = frozenset(

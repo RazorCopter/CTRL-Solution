@@ -24,6 +24,8 @@ READ_ONLY_CAPABILITIES = {
     capabilities.PORTFOLIO_READ,
     capabilities.GENERATE_REPORTS,
     capabilities.EXPORT_DATA,
+    capabilities.EFFORT_VIEW_AGGREGATE,
+    capabilities.EFFORT_VIEW_TEAM,
 }
 
 

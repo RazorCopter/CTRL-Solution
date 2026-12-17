@@ -8,7 +8,19 @@ from simple_history.models import HistoricalRecords
 
 from catalog.models import CatalogVersion, ControlDefinition
 from core.models import TrackedModel
-from registry.models import ChangeOffice, Person, Supplier
+from registry.models import ApplicationCI, ChangeOffice, Person, Supplier
+
+
+class LifecyclePhase(models.TextChoices):
+    """Fasi ortogonali del ciclo di vita Solution Architecture (M6.B1, Q1)."""
+
+    INTAKE = "INTAKE", "Intake"
+    ANALISI = "ANALISI", "Analisi"
+    SOLUTION_DESIGN = "SOLUTION_DESIGN", "Solution Design"
+    REALIZZAZIONE = "REALIZZAZIONE", "Realizzazione"
+    TEST = "TEST", "Test"
+    GO_LIVE = "GO_LIVE", "Go-live"
+    CHIUSURA = "CHIUSURA", "Chiusura"
 
 
 class Project(TrackedModel):
@@ -22,6 +34,17 @@ class Project(TrackedModel):
         SOSPESO = "SOSPESO", "Sospeso"
         IN_CHIUSURA = "IN_CHIUSURA", "In chiusura"
         CHIUSO = "CHIUSO", "Chiuso"
+
+    class TriageStatus(models.TextChoices):
+        DA_VALUTARE = "DA_VALUTARE", "Da valutare"
+        ACCETTATA = "ACCETTATA", "Accettata"
+        RIFIUTATA = "RIFIUTATA", "Rifiutata"
+        IN_ATTESA = "IN_ATTESA", "In attesa"
+
+    class IntakePriority(models.TextChoices):
+        ALTA = "ALTA", "Alta"
+        MEDIA = "MEDIA", "Media"
+        BASSA = "BASSA", "Bassa"
 
     code = models.CharField(max_length=20, unique=True, help_text="SOL-AAAA-NNN (Q5)")
     demand_id = models.CharField("ID demand", max_length=60, blank=True)
@@ -72,6 +95,33 @@ class Project(TrackedModel):
     archived_reason = models.TextField(blank=True)
     archived_by_username = models.CharField(max_length=150, blank=True)
     archived_by_name = models.CharField(max_length=200, blank=True)
+    # M6.B1: ciclo di vita ortogonale (Q1) e intake/anagrafica estesa.
+    lifecycle_phase = models.CharField(
+        max_length=20,
+        choices=LifecyclePhase.choices,
+        default=LifecyclePhase.INTAKE,
+        db_index=True,
+    )
+    intake_requester = models.CharField(max_length=200, blank=True)
+    intake_requested_at = models.DateField(null=True, blank=True)
+    intake_reason = models.TextField(blank=True)
+    intake_priority = models.CharField(
+        max_length=10, choices=IntakePriority.choices, blank=True
+    )
+    sponsor = models.ForeignKey(
+        Person,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="sponsored_projects",
+    )
+    triage_status = models.CharField(
+        max_length=12, choices=TriageStatus.choices, default=TriageStatus.ACCETTATA
+    )
+    triage_notes = models.TextField(blank=True)
+    applications = models.ManyToManyField(
+        ApplicationCI, blank=True, related_name="projects"
+    )
     history = HistoricalRecords()
 
     class Meta:
@@ -127,3 +177,38 @@ class ProjectControl(TrackedModel):
 
     def __str__(self) -> str:
         return f"{self.project.code} · {self.definition.key.code}"
+
+
+class ProjectStakeholder(TrackedModel):
+    """Stakeholder coinvolti sul progetto con ruolo dedicato (M6.B1)."""
+
+    class Role(models.TextChoices):
+        SPONSOR = "SPONSOR", "Sponsor"
+        PM = "PM", "Project Manager"
+        EA = "EA", "Enterprise Architect"
+        TA = "TA", "Technical Architect"
+        SECURITY = "SECURITY", "Security"
+        BUSINESS = "BUSINESS", "Business"
+        FORNITORE = "FORNITORE", "Fornitore"
+        ALTRO = "ALTRO", "Altro"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="stakeholders")
+    person = models.ForeignKey(
+        Person, on_delete=models.PROTECT, related_name="project_stakeholdings"
+    )
+    role = models.CharField(max_length=16, choices=Role.choices)
+    notes = models.TextField(blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "role", "person__full_name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "person", "role"),
+                name="projects_unique_stakeholder_role",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.get_role_display()}: {self.person.full_name}"
+

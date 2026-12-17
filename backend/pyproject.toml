@@ -18,7 +18,7 @@ ignore = ["B008", "RUF012", "RUF001", "RUF002", "RUF003", "DJ001", "DTZ011", "E5
 
 [tool.ruff.lint.isort]
 known-first-party = [
-  "config", "core", "registry", "catalog", "projects", "assessments", "imports",
+  "config", "core", "registry", "catalog", "projects", "assessments", "lifecycle", "imports",
   "domain", "importers", "exporters", "api", "reports",
 ]
 

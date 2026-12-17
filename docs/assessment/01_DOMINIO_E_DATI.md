@@ -5,10 +5,11 @@
 | App | Responsabilità | Modelli principali |
 |---|---|---|
 | `core` | Infrastruttura trasversale: base tracciata, RBAC, audit, parametri KPI | `TrackedModel` (abstract), `RoleCapabilityOverride`, `AdminAuditEvent`, `KpiSettings` (singleton) |
-| `registry` | Anagrafiche condivise (fornitori, uffici change, persone) | `Supplier`, `ChangeOffice`, `Person` |
+| `registry` | Anagrafiche condivise (fornitori, uffici change, persone, applicazioni/CI) | `Supplier`, `ChangeOffice`, `Person`, `ApplicationCI` |
 | `catalog` | Catalogo controlli versionato e immutabile se pubblicato (R6) | `CatalogVersion`, `ControlKey`, `ControlDefinition` |
-| `projects` | Progetti sotto controllo, link esterni, applicabilità controlli | `Project`, `ProjectLink`, `ProjectControl` |
-| `assessments` | Sessioni di verifica, esiti, evidenze, debiti tecnici, Board, chiusura | `VerificationSession`, `ControlAssessment`, `Evidence`, `TechnicalDebt`, `BoardDecision`, `ProjectClosure` |
+| `projects` | Progetti sotto controllo, intake, fase ortogonale, link esterni, stakeholder, applicabilità controlli | `Project`, `ProjectLink`, `ProjectControl`, `ProjectStakeholder` |
+| `assessments` | Sessioni di verifica (con `lifecycle_phase`), esiti, evidenze, debiti tecnici, Board, chiusura | `VerificationSession`, `ControlAssessment`, `Evidence`, `TechnicalDebt`, `BoardDecision`, `ProjectClosure` |
+| `lifecycle` | (M6+) Ciclo di vita E2E: transizioni fase, stage gate G1–G6, storico assegnazioni | `ProjectPhaseTransition`, `StageGateEvaluation`, `ProjectAssignmentHistory` |
 | `imports` | Tracciamento batch import Excel, rollback snapshot e anomalie `IMP-xx` | `ImportBatch`, `ImportAnomaly` |
 | `reports` | Snapshot JSON immutabili (trigger PG + SHA-256) e artefatti PDF | `ReportSnapshot`, `ReportFile` |
 
@@ -75,9 +76,9 @@ Fonte unica: `backend/core/capabilities.py` (default + override persistenti in `
 
 | Ruolo | Capability di default | Note |
 |---|---|---|
-| `solution_architect` | `portfolio.read`, `projects.create`, `projects.edit_own`, `sessions.execute_own`, `debts.manage`, `board.record`, `closure.request`, `reports.generate`, `exports.run` | Può richiedere escalation Board (`board.record`), non deciderla |
-| `lead_solution` | Tutte quelle dell'Architect + `projects.edit_any`, `board.decide`, `closure.approve`, `catalog.manage`, `registry.manage` | Decide sul Board (`IL-030`) e approva chiusure |
-| `monitoraggio` | `portfolio.read`, `reports.generate`, `exports.run` | Sola lettura operativa + report/export |
-| `admin` | Tutte le 19 capability | Include le 5 capability **riservate** non assegnabili via override: `imports.run`, `users.manage`, `privileges.manage`, `projects.delete`, `backups.manage` |
+| `solution_architect` | `portfolio.read`, `projects.create`, `projects.edit_own`, `sessions.execute_own`, `debts.manage`, `board.record`, `closure.request`, `reports.generate`, `exports.run`, `intake.submit`, `lifecycle.advance`, `effort.log_own`, `effort.view_aggregate`, `deliverables.manage`, `raid.manage` | Può richiedere escalation Board (`board.record`), non deciderla |
+| `lead_solution` | Tutte quelle dell'Architect + `projects.edit_any`, `board.decide`, `closure.approve`, `catalog.manage`, `registry.manage`, `intake.triage`, `gates.override`, `effort.view_team`, `deliverables.approve` | Decide sul Board (`IL-030`), approva chiusure/deliverable, esegue triage e vede carico team |
+| `monitoraggio` | `portfolio.read`, `reports.generate`, `exports.run`, `effort.view_aggregate` | Sola lettura operativa + report/export + aggregati effort (mai dettaglio per persona, IL-043) |
+| `admin` | Tutte le 30 capability | Include le 6 capability **riservate** non assegnabili via override: `imports.run`, `users.manage`, `privileges.manage`, `projects.delete`, `backups.manage`, `projects.reopen` |
 
 > **Regola di sicurezza**: nessun ruolo applicativo implica `is_staff` o `is_superuser` Django. Un utente con `is_active=False` viene bloccato immediatamente anche con sessione browser già aperta (`IsAuthenticatedRole`).

@@ -21,6 +21,17 @@ export const CAPABILITIES = {
   MANAGE_PRIVILEGES: "privileges.manage",
   PROJECTS_DELETE: "projects.delete",
   MANAGE_BACKUPS: "backups.manage",
+  REOPEN_PROJECT: "projects.reopen",
+  INTAKE_SUBMIT: "intake.submit",
+  INTAKE_TRIAGE: "intake.triage",
+  LIFECYCLE_ADVANCE: "lifecycle.advance",
+  GATES_OVERRIDE: "gates.override",
+  EFFORT_LOG_OWN: "effort.log_own",
+  EFFORT_VIEW_AGGREGATE: "effort.view_aggregate",
+  EFFORT_VIEW_TEAM: "effort.view_team",
+  DELIVERABLES_MANAGE: "deliverables.manage",
+  DELIVERABLES_APPROVE: "deliverables.approve",
+  RAID_MANAGE: "raid.manage",
 } as const;
 
 export type Capability = (typeof CAPABILITIES)[keyof typeof CAPABILITIES];
@@ -53,3 +64,21 @@ export const canDeleteProjects = (s: Session | null) =>
   hasCapability(s, CAPABILITIES.PROJECTS_DELETE);
 export const canManageBackups = (s: Session | null) =>
   hasCapability(s, CAPABILITIES.MANAGE_BACKUPS);
+export const canReopenProject = (s: Session | null) =>
+  hasCapability(s, CAPABILITIES.REOPEN_PROJECT);
+export const canSubmitIntake = (s: Session | null) => hasCapability(s, CAPABILITIES.INTAKE_SUBMIT);
+export const canTriageIntake = (s: Session | null) => hasCapability(s, CAPABILITIES.INTAKE_TRIAGE);
+export const canAdvanceLifecycle = (s: Session | null) =>
+  hasCapability(s, CAPABILITIES.LIFECYCLE_ADVANCE);
+export const canOverrideGates = (s: Session | null) =>
+  hasCapability(s, CAPABILITIES.GATES_OVERRIDE);
+export const canLogOwnEffort = (s: Session | null) => hasCapability(s, CAPABILITIES.EFFORT_LOG_OWN);
+export const canViewAggregateEffort = (s: Session | null) =>
+  hasCapability(s, CAPABILITIES.EFFORT_VIEW_AGGREGATE);
+export const canViewTeamEffort = (s: Session | null) =>
+  hasCapability(s, CAPABILITIES.EFFORT_VIEW_TEAM);
+export const canManageDeliverables = (s: Session | null) =>
+  hasCapability(s, CAPABILITIES.DELIVERABLES_MANAGE);
+export const canApproveDeliverables = (s: Session | null) =>
+  hasCapability(s, CAPABILITIES.DELIVERABLES_APPROVE);
+export const canManageRaid = (s: Session | null) => hasCapability(s, CAPABILITIES.RAID_MANAGE);

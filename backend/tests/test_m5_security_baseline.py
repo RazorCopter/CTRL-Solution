@@ -300,6 +300,22 @@ EXPECTED_CAPABILITY_MATRIX: dict[str, set[str]] = {
         roles.LEAD_SOLUTION,
         roles.MONITORAGGIO,
     },
+    # M6+: nuove capability ciclo di vita E2E e separazione effort (IL-043)
+    capabilities.REOPEN_PROJECT: set(),  # riservata: solo Admin
+    capabilities.INTAKE_SUBMIT: {roles.SOLUTION_ARCHITECT, roles.LEAD_SOLUTION},
+    capabilities.INTAKE_TRIAGE: {roles.LEAD_SOLUTION},
+    capabilities.LIFECYCLE_ADVANCE: {roles.SOLUTION_ARCHITECT, roles.LEAD_SOLUTION},
+    capabilities.GATES_OVERRIDE: {roles.LEAD_SOLUTION},
+    capabilities.EFFORT_LOG_OWN: {roles.SOLUTION_ARCHITECT, roles.LEAD_SOLUTION},
+    capabilities.EFFORT_VIEW_AGGREGATE: {
+        roles.SOLUTION_ARCHITECT,
+        roles.LEAD_SOLUTION,
+        roles.MONITORAGGIO,
+    },
+    capabilities.EFFORT_VIEW_TEAM: {roles.LEAD_SOLUTION},  # IL-043: dettaglio persona solo Lead/Admin
+    capabilities.DELIVERABLES_MANAGE: {roles.SOLUTION_ARCHITECT, roles.LEAD_SOLUTION},
+    capabilities.DELIVERABLES_APPROVE: {roles.LEAD_SOLUTION},
+    capabilities.RAID_MANAGE: {roles.SOLUTION_ARCHITECT, roles.LEAD_SOLUTION},
 }
 
 

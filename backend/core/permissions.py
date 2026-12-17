@@ -202,3 +202,57 @@ def can_delete_project(user, project) -> bool:
 def can_reopen_project(user, project) -> bool:
     """Riapertura di un progetto CHIUSO, riservata all'Admin applicativo (capability riservata)."""
     return capabilities.has_capability(user, capabilities.REOPEN_PROJECT)
+
+
+# ── Ciclo di vita E2E (M6+) ────────────────────────────────────────────────
+
+
+class CanSubmitIntake(HasCapability):
+    capability = capabilities.INTAKE_SUBMIT
+
+
+class CanTriageIntake(HasCapability):
+    capability = capabilities.INTAKE_TRIAGE
+
+
+class CanOverrideGates(HasCapability):
+    capability = capabilities.GATES_OVERRIDE
+
+
+class CanLogOwnEffort(HasCapability):
+    capability = capabilities.EFFORT_LOG_OWN
+
+
+class CanViewAggregateEffort(HasCapability):
+    capability = capabilities.EFFORT_VIEW_AGGREGATE
+
+
+class CanViewTeamEffort(HasCapability):
+    capability = capabilities.EFFORT_VIEW_TEAM
+
+
+class CanApproveDeliverables(HasCapability):
+    capability = capabilities.DELIVERABLES_APPROVE
+
+
+def can_advance_lifecycle(user, project) -> bool:
+    """`lifecycle.advance` sui propri progetti (membro) o su tutti (`projects.edit_any`)."""
+    return capabilities.has_capability(user, capabilities.LIFECYCLE_ADVANCE) and (
+        capabilities.has_capability(user, capabilities.EDIT_ANY_PROJECT)
+        or is_project_member(user, project)
+    )
+
+
+def can_manage_deliverables(user, project) -> bool:
+    return capabilities.has_capability(user, capabilities.DELIVERABLES_MANAGE) and (
+        capabilities.has_capability(user, capabilities.EDIT_ANY_PROJECT)
+        or is_project_member(user, project)
+    )
+
+
+def can_manage_raid(user, project) -> bool:
+    return capabilities.has_capability(user, capabilities.RAID_MANAGE) and (
+        capabilities.has_capability(user, capabilities.EDIT_ANY_PROJECT)
+        or is_project_member(user, project)
+    )
+
