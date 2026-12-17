@@ -28,10 +28,15 @@ def _h1(S: dict[str, Any], text: str) -> c.Heading:
 
 def _sheet_title(ctx: RenderContext) -> list[Any]:
     S, meta, pr = ctx.styles, ctx.meta, ctx.payload["project"]
+    phase_part = (
+        f" · fase {c.label(c.LIFECYCLE_PHASE, pr['lifecycle_phase'])}"
+        if pr.get("lifecycle_phase")
+        else ""
+    )
     return [
         c.Heading(f"{pr['code']} · {pr['name']}", S["h1"], level=0, toc=False, outline=True),
         P(
-            f"Scheda progetto al {c.fmt_date(meta['as_of'])} · stato {c.label(c.PROJECT_STATUS, pr['status'])} · catalogo controlli {pr['catalog_version']}",
+            f"Scheda progetto al {c.fmt_date(meta['as_of'])} · stato {c.label(c.PROJECT_STATUS, pr['status'])}{phase_part} · catalogo controlli {pr['catalog_version']}",
             S["lead"],
         ),
         c.gap(6),
@@ -88,6 +93,10 @@ def overview(ctx: RenderContext) -> list[Any]:
         ("Go-live pianificato", c.fmt_date(pr["golive_planned_date"], "non pianificato")), ("Inizio / fine prevista", f"{c.fmt_date(pr['start_date'])} / {c.fmt_date(pr['end_planned_date'])}"),
         ("Tipo", pr["type"] or ND), ("ID demand", pr["demand_id"] or ND),
     ]
+    if pr.get("lifecycle_phase"):
+        pairs.append(("Fase ciclo di vita", c.label(c.LIFECYCLE_PHASE, pr["lifecycle_phase"])))
+    if pr.get("sponsor"):
+        pairs.append(("Sponsor", pr["sponsor"]))
     story.append(_kv_grid(S, pairs, cols=3))
     extra = []
     if pr["description"]:
@@ -355,6 +364,218 @@ def _signatures(S: dict[str, Any]) -> Table:
     return t
 
 
+# ── Sezioni E2E v2 (M9.B1: opzionali per retrocompatibilità v1) ────────────
+
+
+def lifecycle_and_context(ctx: RenderContext) -> list[Any]:
+    S, p = ctx.styles, ctx.payload
+    lc = p.get("lifecycle") or {}
+    stakeholders = p.get("stakeholders") or []
+    applications = p.get("applications") or []
+    story: list[Any] = [_h1(S, "Ciclo di vita, stage gate e contesto")]
+    if lc:
+        story.append(
+            P(
+                f"<b>Fase corrente:</b> {esc(c.label(c.LIFECYCLE_PHASE, lc.get('phase')))} · "
+                f"<b>Triage:</b> {esc(c.label(c.TRIAGE_STATUS, lc.get('triage_status')))}",
+                S["body"],
+                raw=True,
+            )
+        )
+        story.append(c.gap(4))
+        gates = lc.get("gates") or []
+        story.append(P("Stage gate valutati", S["h2"]))
+        if gates:
+            rows = [
+                [
+                    c.label(c.GATE_CODE, g["gate_code"]),
+                    c.label(c.GATE_STATUS, g["status"]),
+                    c.fmt_date(g.get("date"), DASH),
+                    g.get("by") or ND,
+                    g.get("notes") or DASH,
+                ]
+                for g in gates
+            ]
+            story.append(data_table(S, ["Gate", "Stato", "Data", "Valutato da", "Note"], rows, [6.5, 4.5, 3, 4.5, 13]))
+        else:
+            story.append(empty_state(S, "Nessuna valutazione di stage gate registrata."))
+
+        transitions = lc.get("transitions") or []
+        story += [CondPageBreak(100), P("Storico transizioni di fase", S["h2"])]
+        if transitions:
+            rows = [
+                [
+                    c.fmt_date(t.get("date"), DASH),
+                    c.label(c.LIFECYCLE_PHASE, t["from_phase"]) if t.get("from_phase") else "Iniziale",
+                    c.label(c.LIFECYCLE_PHASE, t["to_phase"]),
+                    c.label(c.GATE_OUTCOME, t.get("gate_outcome")),
+                    t.get("by") or ND,
+                    t.get("notes") or DASH,
+                ]
+                for t in transitions
+            ]
+            story.append(data_table(S, ["Data", "Da fase", "A fase", "Esito gate", "Autore", "Note"], rows, [3, 4.5, 4.5, 4.5, 4.5, 11]))
+        else:
+            story.append(empty_state(S, "Nessuna transizione di fase registrata alla data di riferimento."))
+
+    story += [CondPageBreak(110), P("Stakeholder di progetto", S["h2"])]
+    if stakeholders:
+        rows = [[s["person"], c.label(c.STAKEHOLDER_ROLE, s["role"]), s.get("notes") or DASH] for s in stakeholders]
+        story.append(data_table(S, ["Persona", "Ruolo", "Note"], rows, [7, 5, 18]))
+    else:
+        story.append(empty_state(S, "Nessuno stakeholder aggiuntivo registrato."))
+
+    story += [CondPageBreak(110), P("Applicazioni / CI impattati", S["h2"])]
+    if applications:
+        rows = [[a["code"], a["name"], a.get("domain_area") or ND, c.label(c.CRITICALITY, a.get("criticality"))] for a in applications]
+        story.append(data_table(S, ["Codice CI", "Applicazione", "Dominio", "Criticità"], rows, [4.5, 11, 8, 4]))
+    else:
+        story.append(empty_state(S, "Nessuna applicazione / CI associata al progetto."))
+
+    story.append(PageBreak())
+    return story
+
+
+def deliverables_section(ctx: RenderContext) -> list[Any]:
+    S, d = ctx.styles, ctx.payload.get("deliverables") or {}
+    story: list[Any] = [_h1(S, "Deliverable architetturali, ADR e deroghe")]
+
+    designs = d.get("designs") or []
+    story.append(P("Solution Design", S["h2"]))
+    if designs:
+        rows = [
+            [x["version_label"], x["title"], c.label(c.DESIGN_STATUS, x["status"]), x.get("approved_by") or ND, c.fmt_datetime(x.get("approved_at"), DASH)]
+            for x in designs
+        ]
+        story.append(data_table(S, ["Versione", "Titolo", "Stato", "Approvato da", "Approvato il"], rows, [3.2, 12, 4, 5, 4.5]))
+    else:
+        story.append(empty_state(S, "Nessun documento di Solution Design registrato."))
+
+    adrs = d.get("adrs") or []
+    story += [CondPageBreak(100), P("Registro Decisioni Architetturali (ADR)", S["h2"])]
+    if adrs:
+        rows = [
+            [x["code"], x["title"], c.label(c.ADR_STATUS, x["status"]), c.fmt_date(x.get("decided_at"), DASH), x.get("decision") or DASH]
+            for x in adrs
+        ]
+        story.append(data_table(S, ["Codice", "Titolo", "Stato", "Data", "Decisione"], rows, [3.2, 8.5, 3.6, 3, 12]))
+    else:
+        story.append(empty_state(S, "Nessuna decisione architetturale (ADR) registrata."))
+
+    integrations = d.get("integrations") or []
+    story += [CondPageBreak(100), P("Integrazioni / API", S["h2"])]
+    if integrations:
+        rows = [
+            [x["source_system"], x["target_system"], x["protocol"], x["direction"], c.label(c.INTEGRATION_STATUS, x["status"])]
+            for x in integrations
+        ]
+        story.append(data_table(S, ["Sistema sorgente", "Sistema destinazione", "Protocollo", "Direzione", "Stato"], rows, [8, 8, 3.5, 4.5, 4.5]))
+    else:
+        story.append(empty_state(S, "Nessuna integrazione registrata."))
+
+    derogations = d.get("derogations") or []
+    story += [CondPageBreak(100), P("Deroghe agli standard", S["h2"])]
+    if derogations:
+        rows = [
+            [x["standard_ref"], x["title"], c.label(c.DEROGATION_STATUS, x["status"]), c.fmt_date(x.get("expiry_date"), DASH)]
+            for x in derogations
+        ]
+        story.append(data_table(S, ["Standard", "Titolo", "Stato", "Scadenza"], rows, [6, 12, 4.5, 3.5]))
+    else:
+        story.append(empty_state(S, "Nessuna deroga agli standard registrata."))
+
+    story.append(PageBreak())
+    return story
+
+
+def raid_and_effort(ctx: RenderContext) -> list[Any]:
+    S, p = ctx.styles, ctx.payload
+    raid = p.get("raid_open") or []
+    debts_ext = p.get("debts_extended") or []
+    eff = p.get("effort_summary")
+    story: list[Any] = [_h1(S, "RAID log, debiti estesi ed effort")]
+
+    story.append(P("RAID log aperti / in corso", S["h2"]))
+    if raid:
+        rows = [
+            [
+                c.label(c.RAID_KIND, r["kind"]),
+                r["code"],
+                r["title"],
+                c.label(c.SEVERITY, r["severity"]),
+                c.label(c.RAID_STATUS, r["status"]),
+                r.get("owner") or ND,
+                ("▲ " if r.get("overdue") else "") + c.fmt_date(r.get("due_date"), DASH),
+            ]
+            for r in raid
+        ]
+        story.append(data_table(S, ["Tipo", "Codice", "Titolo", "Severità", "Stato", "Owner", "Scadenza"], rows, [3.2, 2.8, 11, 3, 3.2, 4.5, 3.6]))
+    else:
+        story.append(empty_state(S, "Nessun elemento RAID aperto o in corso."))
+
+    story += [CondPageBreak(100), P("Debiti tecnici extra-controllo (ADR / Deroghe / Manuali)", S["h2"])]
+    if debts_ext:
+        rows = [
+            [
+                c.label(c.DEBT_ORIGIN, x["origin_kind"]),
+                x["origin_label"],
+                x.get("external_id") or ND,
+                c.label(c.SEVERITY, x.get("severity")),
+                x.get("owner") or ND,
+                ("▲ " if x.get("overdue") else "") + c.fmt_date(x.get("due_date"), DASH),
+                x.get("description") or DASH,
+            ]
+            for x in debts_ext
+        ]
+        story.append(data_table(S, ["Origine", "Riferimento", "ID", "Severità", "Owner", "Scadenza", "Descrizione"], rows, [3, 4.2, 2.8, 3, 4, 3.5, 11]))
+    else:
+        story.append(empty_state(S, "Nessun debito tecnico aperto da ADR, deroga o apertura manuale."))
+
+    if eff:
+        story += [CondPageBreak(120), P("Riepilogo Effort del Solution per attività (aggregato)", S["h2"])]
+        if eff.get("note"):
+            story.append(P(eff["note"], S["caption"]))
+        rows = [
+            [
+                row["label"],
+                c.fmt_dec(row["planned_hours"]) + " h",
+                c.fmt_dec(row["actual_hours"]) + " h",
+                c.fmt_pp(row["delta_hours"]) + " h",
+            ]
+            for row in eff.get("by_activity") or []
+        ]
+        rows.append(
+            [
+                P("<b>Totale</b>", S["cell_b"], raw=True),
+                P(f"<b>{esc(c.fmt_dec(eff.get('planned_hours_total')))} h</b>", S["cell_r"], raw=True),
+                P(f"<b>{esc(c.fmt_dec(eff.get('actual_hours_total')))} h</b>", S["cell_r"], raw=True),
+                P(f"<b>{esc(c.fmt_pp(eff.get('delta_hours_total')))} h</b>", S["cell_r"], raw=True),
+            ]
+        )
+        story.append(
+            data_table(
+                S,
+                ["Attività", "Pianificato", "Consuntivo", "Delta"],
+                rows,
+                [10, 4.5, 4.5, 4.5],
+                aligns=["l", "r", "r", "r"],
+                total=520,
+            )
+        )
+    story.append(PageBreak())
+    return story
+
+
 def build_story(ctx: RenderContext) -> list[Any]:
-    return [*overview(ctx), *matrix(ctx), *open_items(ctx), *history(ctx), *closure(ctx)]
+    p = ctx.payload
+    story = [*overview(ctx)]
+    if "lifecycle" in p or "stakeholders" in p or "applications" in p:
+        story += lifecycle_and_context(ctx)
+    story += [*matrix(ctx), *open_items(ctx)]
+    if "deliverables" in p:
+        story += deliverables_section(ctx)
+    if "raid_open" in p or "debts_extended" in p or "effort_summary" in p:
+        story += raid_and_effort(ctx)
+    story += [*history(ctx), *closure(ctx)]
+    return story
 

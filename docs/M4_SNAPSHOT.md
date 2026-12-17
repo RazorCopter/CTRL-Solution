@@ -5,7 +5,7 @@ Il renderer legge **solo** `ReportSnapshot.payload`: non accede al database, non
 
 ## Modelli
 
-`ReportSnapshot` (append-only): `id`, `kind` (PORTFOLIO|PROJECT), `project` (PROTECT, solo PROJECT) + `project_code`, `as_of`, `date_from`, `filters` (= blocco `applied` dell'API), `options` (`include_project_appendix`), `generated_at`, `generated_by_user_id/_username/_name` (nessuna FK), `schema_version` ("1"), `generator_version` ("reports-1.0"), `catalog_versions`, `kpi_params`, `payload`, `payload_sha256`.
+`ReportSnapshot` (append-only): `id`, `kind` (PORTFOLIO|PROJECT), `project` (PROTECT, solo PROJECT) + `project_code`, `as_of`, `date_from`, `filters` (= blocco `applied` dell'API), `options` (`include_project_appendix`), `generated_at`, `generated_by_user_id/_username/_name` (nessuna FK), `schema_version` ("2", retrocompatibile con "1"), `generator_version` ("reports-2.0"), `catalog_versions`, `kpi_params`, `payload`, `payload_sha256`.
 
 `ReportFile` (append-only): `snapshot` (PROTECT), `status` READY|FAILED, `file`, `sha256`, `bytes`, `pages`, `renderer`, `renderer_version`, `error`, `created_at`, `created_by_username`. READY richiede file+sha256; FAILED richiede `error`. Un nuovo rendering = nuova riga (mai sovrascrittura).
 
@@ -44,7 +44,14 @@ Il renderer legge **solo** `ReportSnapshot.payload`: non accede al database, non
 | `controls` | 15 controlli del progetto con `applicable`, `na_reason`, `priority`, `scope`, `evidence_required` |
 | `sessions` | per sessione eseguita (<= as_of) e pianificata: `seq,status,draft,date,architect,office,pm,next_verification_date,summary,copied_from_seq,counts,iaa,iaa_weighted,completeness,blocking` + `assessments[{code,outcome,changed,note,due_date,action_owner,debt,board}]`. **Le bozze (PIANIFICATA) hanno `iaa/iaa_weighted/completeness/blocking = null` (R1)**. La matrice controlli x sessioni si ottiene pivotando `assessments` |
 | `open_points` | NC+DR dell'ultima sessione eseguita: `code,title,priority,scope,outcome,note,due_date,action_owner,aging_days` (solo da episodi NC), `debt`, `board` |
-| `debts_open`, `board`, `aging` | debiti aperti a `as_of`, decisioni Board (stato corrente), episodi di aging |
+| `debts_open`, `board`, `aging` | debiti aperti a `as_of` (**solo `origin_kind=CONTROL`**, invarianza M3/v1), decisioni Board (stato corrente), episodi di aging |
+| `lifecycle` *(v2)* | `phase`, `triage_status`, `transitions[{from_phase,to_phase,gate_outcome,date,by,notes}]` (<= as_of), `gates[{gate_code,status,date,by,notes}]` |
+| `stakeholders` *(v2)* | `[{person,role,notes}]` |
+| `applications` *(v2)* | `[{code,name,domain_area,criticality}]` |
+| `deliverables` *(v2)* | `designs[]`, `adrs[]`, `integrations[]`, `derogations[]` |
+| `raid_open` *(v2)* | elementi RAID in stato `APERTO`/`IN_CORSO` con `overdue` rispetto a `as_of` |
+| `debts_extended` *(v2)* | debiti tecnici aperti con `origin_kind != CONTROL` (`ADR`, `DEROGATION`, `MANUAL`) |
+| `effort_summary` *(v2)* | aggregato effort per attività (`planned_hours_total`, `actual_hours_total`, `delta_hours_total`, `by_activity[]`) senza dettaglio per persona (IL-043, nessun float) |
 | `evidences` | solo metadati (sessione, controllo, tipo, titolo, url, nome file, autore, data) |
 | `closure` | `checklist` R5 (stato corrente) e `record` (richiesta/approvazione) |
 | `sessions_after_as_of` | numero di sessioni eseguite dopo `as_of` (escluse) |

@@ -31,8 +31,10 @@ D = dt.timedelta
 NC, DR, OK = Outcome.NON_CONFORME, Outcome.DA_REVISIONARE, Outcome.CONFORME
 TOP_KEYS = {"meta", "dashboard", "offices", "debts_open", "board_pending", "without_golive", "attention", "team", "catalogue", "projects"}
 PROJECT_KEYS = {
-    "meta", "dashboard", "project", "controls", "sessions", "open_points", "debts_open", "board", "aging",
-    "evidences", "closure", "sessions_after_as_of",
+    "meta", "dashboard", "project", "lifecycle", "stakeholders", "applications",
+    "controls", "sessions", "open_points", "debts_open", "debts_extended", "board",
+    "aging", "deliverables", "raid_open", "effort_summary", "evidences", "closure",
+    "sessions_after_as_of",
 }  # fmt: skip
 
 
@@ -140,7 +142,7 @@ def test_portafoglio_struttura_metadati_e_hash(portfolio_snapshot, world, today,
     payload = snap.payload
     assert set(payload) == TOP_KEYS
     assert (snap.kind, snap.project, snap.project_code) == ("PORTFOLIO", None, "")
-    assert (snap.schema_version, snap.generator_version) == ("1", "reports-1.0")
+    assert (snap.schema_version, snap.generator_version) == ("2", "reports-2.0")
     assert snap.payload_sha256 == payload_sha256(payload) and snap.is_intact()
     assert snapshot_ok(snap)
     meta = payload["meta"]

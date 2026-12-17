@@ -21,17 +21,20 @@ from assessments.models import (
     ControlAssessment,
     Evidence,
     ProjectClosure,
+    TechnicalDebt,
     VerificationSession,
 )
 from catalog.models import CatalogVersion, ControlDefinition
 from domain import closure as closure_domain
+from domain import effort as effort_domain
 from domain import kpi
 from domain.kpi_present import applied_payload, fmt_pct, present
+from lifecycle.models import RaidItem
 from projects.models import Project, ProjectControl
 from reports.canonical import CANONICAL_VERSION, to_jsonable
 
-SCHEMA_VERSION = "1"
-GENERATOR_VERSION = "reports-1.0"
+SCHEMA_VERSION = "2"
+GENERATOR_VERSION = "reports-2.0"
 
 ALL_STATUSES = kpi.Filters(statuses=frozenset(Project.Status.values))
 TEAM_NOTE = "Carico e presidio: dati fattuali, non una valutazione delle persone."
@@ -291,6 +294,102 @@ def _closure_section(project: Project) -> dict[str, Any]:
     }  # fmt: skip
 
 
+def _lifecycle_section(project: Project, as_of: dt.date) -> dict[str, Any]:
+    return {
+        "phase": project.lifecycle_phase,
+        "triage_status": project.triage_status,
+        "transitions": [
+            {
+                "from_phase": t.from_phase,
+                "to_phase": t.to_phase,
+                "gate_outcome": t.gate_outcome,
+                "date": timezone.localdate(t.transitioned_at),
+                "by": _name(t.transitioned_by),
+                "notes": t.notes,
+            }
+            for t in project.phase_transitions.select_related("transitioned_by").order_by(
+                "transitioned_at", "created_at"
+            )
+            if timezone.localdate(t.transitioned_at) <= as_of
+        ],
+        "gates": [
+            {
+                "gate_code": g.gate_code,
+                "status": g.status,
+                "date": timezone.localdate(g.evaluated_at) if g.evaluated_at else None,
+                "by": _name(g.evaluated_by),
+                "notes": g.notes,
+            }
+            for g in project.gate_evaluations.select_related("evaluated_by").order_by("gate_code")
+        ],
+    }
+
+
+def _deliverables_section(project: Project) -> dict[str, Any]:
+    return {
+        "designs": [
+            {
+                "version_label": d.version_label,
+                "title": d.title,
+                "status": d.status,
+                "approved_by": _name(d.approved_by),
+                "approved_at": d.approved_at,
+            }
+            for d in project.solution_designs.select_related("approved_by").order_by("-created_at")
+        ],
+        "adrs": [
+            {
+                "code": a.code,
+                "title": a.title,
+                "status": a.status,
+                "decision": a.decision,
+                "decided_at": a.decided_at,
+            }
+            for a in project.adrs.order_by("code")
+        ],
+        "integrations": [
+            {
+                "source_system": i.source_system,
+                "target_system": i.target_system,
+                "protocol": i.protocol,
+                "direction": i.direction,
+                "status": i.status,
+            }
+            for i in project.integrations.order_by("source_system", "target_system")
+        ],
+        "derogations": [
+            {
+                "standard_ref": r.standard_ref,
+                "title": r.title,
+                "status": r.status,
+                "expiry_date": r.expiry_date,
+            }
+            for r in project.derogations.order_by("-created_at")
+        ],
+    }
+
+
+def _effort_section(project: Project, as_of: dt.date) -> dict[str, Any]:
+    """Riepilogo effort aggregato per attività (IL-043: nessun dettaglio per persona)."""
+    eff = effort_domain.project_effort_summary(project, date_to=as_of)
+    return {
+        "note": effort_domain.TEAM_NOTE,
+        "planned_hours_total": eff["planned_hours_total"],
+        "actual_hours_total": eff["actual_hours_total"],
+        "delta_hours_total": eff["delta_hours_total"],
+        "by_activity": [
+            {
+                "activity": row["activity"],
+                "label": row["label"],
+                "planned_hours": row["planned_hours"],
+                "actual_hours": row["actual_hours"],
+                "delta_hours": row["delta_hours"],
+            }
+            for row in eff["by_activity"]
+        ],
+    }
+
+
 def build_project_payload(
     project: Project,
     *,
@@ -300,7 +399,9 @@ def build_project_payload(
     generated_at: dt.datetime,
     generated_by: Any,
 ) -> dict[str, Any]:
-    project = Project.objects.select_related("change_office", "pm", "owner", "catalog_version").get(pk=project.pk)
+    project = Project.objects.select_related(
+        "change_office", "pm", "owner", "sponsor", "catalog_version"
+    ).get(pk=project.pk)
     portfolio = kpi.load_portfolio([project.pk])
     board = kpi.load_board([project.pk])
     pd = portfolio[0]
@@ -369,15 +470,61 @@ def build_project_payload(
 
     info = {
         "id": project.pk, "code": project.code, "name": project.name, "description": project.description,
-        "status": project.status, "type": project.type, "demand_id": project.demand_id,
+        "status": project.status, "lifecycle_phase": project.lifecycle_phase,
+        "triage_status": project.triage_status, "type": project.type, "demand_id": project.demand_id,
         "office": project.change_office.name if project.change_office else "",
         "pm": project.pm.full_name if project.pm else "", "owner": _name(project.owner),
+        "sponsor": project.sponsor.full_name if project.sponsor else "",
         "co_architects": sorted(_name(u) for u in project.co_architects.all()),
         "suppliers": sorted(s.name for s in project.suppliers.all()),
         "start_date": project.start_date, "golive_planned_date": project.golive_planned_date,
         "end_planned_date": project.end_planned_date, "catalog_version": project.catalog_version.code,
         "links": [{"kind": link.kind, "label": link.label, "url": link.url} for link in project.links.all()],
     }  # fmt: skip
+    stakeholders = [
+        {"person": s.person.full_name, "role": s.role, "notes": s.notes}
+        for s in project.stakeholders.select_related("person").order_by("role", "person__full_name")
+    ]
+    applications = [
+        {"code": a.code, "name": a.name, "domain_area": a.domain_area, "criticality": a.criticality}
+        for a in project.applications.order_by("code")
+    ]
+    raid_open = [
+        {
+            "kind": r.kind,
+            "code": r.code,
+            "title": r.title,
+            "severity": r.severity,
+            "status": r.status,
+            "owner": r.owner.full_name if r.owner else "",
+            "due_date": r.due_date,
+            "overdue": bool(r.due_date and r.due_date < as_of),
+        }
+        for r in project.raid_items.filter(
+            status__in=[RaidItem.Status.APERTO, RaidItem.Status.IN_CORSO]
+        )
+        .select_related("owner")
+        .order_by("kind", "code")
+    ]
+    debts_extended = [
+        {
+            "origin_kind": d.origin_kind,
+            "origin_label": d.origin_label,
+            "external_id": d.external_id,
+            "category": d.category,
+            "severity": d.severity,
+            "owner": d.owner.full_name if d.owner else "",
+            "due_date": d.due_date,
+            "overdue": bool(d.due_date and d.due_date < as_of),
+            "description": d.description,
+        }
+        for d in TechnicalDebt.objects.filter(
+            project=project, status=TechnicalDebt.Status.APERTO
+        )
+        .exclude(origin_kind=TechnicalDebt.OriginKind.CONTROL)
+        .select_related("owner", "origin_adr", "origin_derogation")
+        .order_by("origin_kind", "created_at")
+    ]
     payload = {
         "meta": build_meta(
             "PROJECT", as_of=as_of, date_from=date_from, preset="custom",
@@ -386,10 +533,14 @@ def build_project_payload(
         ),
         "dashboard": dashboard,
         "project": info,
+        "lifecycle": _lifecycle_section(project, as_of),
+        "stakeholders": stakeholders,
+        "applications": applications,
         "controls": controls,
         "sessions": sessions,
         "open_points": open_points,
         "debts_open": debts,
+        "debts_extended": debts_extended,
         "board": [
             {
                 "code": b.control_key.code, "status": b.status, "decision_date": b.decision_date,
@@ -398,6 +549,9 @@ def build_project_payload(
             for b in sorted(board_by_control.values(), key=lambda b: b.control_key.code)
         ],  # stato corrente (IL-038)
         "aging": sorted(episodes, key=lambda e: (e["start"], e["control"])),
+        "deliverables": _deliverables_section(project),
+        "raid_open": raid_open,
+        "effort_summary": _effort_section(project, as_of),
         "evidences": evidences,
         "closure": _closure_section(project),
         "sessions_after_as_of": sum(

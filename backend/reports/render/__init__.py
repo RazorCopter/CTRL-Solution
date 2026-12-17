@@ -15,7 +15,7 @@ from reports.render import styles as st
 from reports.render.document import RenderContext, build_pdf
 
 RENDERER = "reportlab"
-RENDERER_VERSION = f"ctrl-pdf-1.0+reportlab-{reportlab.Version}"
+RENDERER_VERSION = f"ctrl-pdf-2.0+reportlab-{reportlab.Version}"
 
 
 @dataclass(frozen=True)

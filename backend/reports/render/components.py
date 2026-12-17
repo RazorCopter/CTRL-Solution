@@ -37,6 +37,72 @@ CLOSURE_OUTCOME = {
     "CERTIFICATO": "Certificato", "CHIUSO_CON_DEBITI": "Chiuso con debiti", "CHIUSO_CON_DEROGA": "Chiuso con deroga Board",
 }
 CLOSURE_STATUS = {"RICHIESTA": "Richiesta", "APPROVATA": "Approvata", "RESPINTA": "Respinta"}
+LIFECYCLE_PHASE = {
+    "INTAKE": "Intake",
+    "ANALISI": "Analisi",
+    "SOLUTION_DESIGN": "Solution Design",
+    "REALIZZAZIONE": "Realizzazione",
+    "TEST": "Test",
+    "GO_LIVE": "Go-live",
+    "CHIUSURA": "Chiusura",
+}
+TRIAGE_STATUS = {
+    "DA_VALUTARE": "Da valutare",
+    "ACCETTATA": "Accettata",
+    "RIFIUTATA": "Rifiutata",
+    "IN_ATTESA": "In attesa",
+}
+GATE_CODE = {
+    "G1_INTAKE": "G1 · Triage & Assegnazione",
+    "G2_ANALISI": "G2 · Scope & Stima",
+    "G3_DESIGN": "G3 · Design Approvato",
+    "G4_BUILD": "G4 · Build & Controlli",
+    "G5_TEST": "G5 · Readiness Go-Live",
+    "G6_CHIUSURA": "G6 · Chiusura R5",
+}
+GATE_STATUS = {
+    "NON_AVVIATO": "Non avviato",
+    "IN_VALUTAZIONE": "In valutazione",
+    "APPROVATO": "Approvato",
+    "APPROVATO_CON_RISERVA": "Approvato con riserva",
+    "RESPINTO": "Respinto",
+}
+GATE_OUTCOME = {
+    "PASSATO": "Passato",
+    "PASSATO_CON_RISERVA": "Passato con riserva",
+    "FORZATO_LEAD": "Forzato da Lead",
+    "NA": "N/A",
+}
+STAKEHOLDER_ROLE = {
+    "SPONSOR": "Sponsor",
+    "PM": "Project Manager",
+    "EA": "Enterprise Architect",
+    "TA": "Technical Architect",
+    "SECURITY": "Security",
+    "BUSINESS": "Business",
+    "FORNITORE": "Fornitore",
+    "ALTRO": "Altro",
+}
+CRITICALITY = {"ALTA": "Alta", "MEDIA": "Media", "BASSA": "Bassa"}
+DESIGN_STATUS = {"BOZZA": "Bozza", "IN_REVIEW": "In review", "APPROVATO": "Approvato", "SUPERATO": "Superato"}
+ADR_STATUS = {"PROPOSTA": "Proposta", "ACCETTATA": "Accettata", "SUPERATA": "Superata", "RESPINTA": "Respinta"}
+INTEGRATION_STATUS = {
+    "IDENTIFICATA": "Identificata",
+    "IN_DESIGN": "In design",
+    "CONFERMATA": "Confermata",
+    "DEPRECATA": "Deprecata",
+}
+DEROGATION_STATUS = {
+    "RICHIESTA": "Richiesta",
+    "APPROVATA": "Approvata",
+    "RESPINTA": "Respinta",
+    "SCADUTA": "Scaduta",
+    "RIENTRATA": "Rientrata",
+}
+RAID_KIND = {"RISK": "Rischio", "ACTION": "Azione", "ISSUE": "Issue", "DEPENDENCY": "Dipendenza"}
+RAID_STATUS = {"APERTO": "Aperto", "IN_CORSO": "In corso", "MITIGATO": "Mitigato", "CHIUSO": "Chiuso"}
+SEVERITY = {"CRITICA": "Critica", "ALTA": "Alta", "MEDIA": "Media", "BASSA": "Bassa"}
+DEBT_ORIGIN = {"CONTROL": "Controllo", "ADR": "ADR", "DEROGATION": "Deroga", "MANUAL": "Manuale"}
 
 
 def ts(commands: Sequence[tuple]) -> TableStyle:
