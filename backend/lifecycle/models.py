@@ -10,6 +10,7 @@ from simple_history.models import HistoricalRecords
 from assessments.models import BoardDecision, VerificationSession
 from core.models import TrackedModel
 from projects.models import LifecyclePhase, Project
+from registry.models import Person
 
 
 class ProjectPhaseTransition(TrackedModel):
@@ -295,4 +296,81 @@ class StandardDerogation(TrackedModel):
 
     def __str__(self) -> str:
         return f"{self.project.code} · {self.standard_ref} ({self.status})"
+
+
+# ── RAID Log & Verbali Riunioni (M7.B3) ────────────────────────────────────
+
+
+class MeetingMinute(TrackedModel):
+    """Verbale / minuta di riunione di progetto."""
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="minutes")
+    meeting_date = models.DateField(db_index=True)
+    title = models.CharField(max_length=250)
+    attendees = models.TextField(blank=True)
+    summary = models.TextField(blank=True)
+    external_url = models.URLField(max_length=500, blank=True)
+    file = models.FileField(upload_to="deliverables/minutes/%Y/%m/", blank=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "-meeting_date", "-created_at")
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.meeting_date:%Y-%m-%d} {self.title}"
+
+
+class RaidItem(TrackedModel):
+    """RAID log di progetto: Rischi, Azioni, Issue e Dipendenze."""
+
+    class Kind(models.TextChoices):
+        RISK = "RISK", "Rischio"
+        ACTION = "ACTION", "Azione"
+        ISSUE = "ISSUE", "Issue"
+        DEPENDENCY = "DEPENDENCY", "Dipendenza"
+
+    class Severity(models.TextChoices):
+        CRITICA = "CRITICA", "Critica"
+        ALTA = "ALTA", "Alta"
+        MEDIA = "MEDIA", "Media"
+        BASSA = "BASSA", "Bassa"
+
+    class Status(models.TextChoices):
+        APERTO = "APERTO", "Aperto"
+        IN_CORSO = "IN_CORSO", "In corso"
+        MITIGATO = "MITIGATO", "Mitigato"
+        CHIUSO = "CHIUSO", "Chiuso"
+
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="raid_items")
+    kind = models.CharField(max_length=12, choices=Kind.choices, db_index=True)
+    code = models.CharField(max_length=20, help_text='Es. "R-001", "A-001"')
+    title = models.CharField(max_length=250)
+    description = models.TextField(blank=True)
+    severity = models.CharField(max_length=10, choices=Severity.choices, default=Severity.MEDIA)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.APERTO)
+    owner = models.ForeignKey(
+        Person, null=True, blank=True, on_delete=models.SET_NULL, related_name="raid_items"
+    )
+    due_date = models.DateField(null=True, blank=True)
+    mitigation_plan = models.TextField(blank=True)
+    source_minute = models.ForeignKey(
+        MeetingMinute,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="actions",
+    )
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ("project", "kind", "code")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("project", "code"), name="lifecycle_unique_raid_code_per_project"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.project.code} · {self.code} {self.title}"
+
 

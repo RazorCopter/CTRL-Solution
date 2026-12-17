@@ -16,6 +16,7 @@ from api import (
     kpi_views,
     lifecycle_views,
     project_views,
+    raid_views,
     report_views,
     system_views,
     views,
@@ -32,6 +33,8 @@ router.register("designs", deliverable_views.SolutionDesignViewSet, basename="de
 router.register("adrs", deliverable_views.ArchitecturalDecisionViewSet, basename="adr")
 router.register("integrations", deliverable_views.ProjectIntegrationViewSet, basename="integration")
 router.register("derogations", deliverable_views.StandardDerogationViewSet, basename="derogation")
+router.register("raid", raid_views.RaidItemViewSet, basename="raid")
+router.register("minutes", raid_views.MeetingMinuteViewSet, basename="minute")
 router.register("catalog/versions", catalog_views.CatalogVersionViewSet, basename="catalog-version")
 router.register("catalog/definitions", catalog_views.CatalogDefinitionViewSet, basename="catalog-definition")
 router.register("registry/architects", project_views.ArchitectViewSet, basename="architect")
@@ -120,6 +123,22 @@ urlpatterns = [
         "projects/<uuid:project_id>/derogations",
         deliverable_views.ProjectDerogationListCreateView.as_view(),
         name="project-derogations",
+    ),
+    # M7.B3: RAID log, verbali e timeline progetto
+    path(
+        "projects/<uuid:project_id>/raid",
+        raid_views.ProjectRaidListCreateView.as_view(),
+        name="project-raid",
+    ),
+    path(
+        "projects/<uuid:project_id>/minutes",
+        raid_views.ProjectMinuteListCreateView.as_view(),
+        name="project-minutes",
+    ),
+    path(
+        "projects/<uuid:project_id>/timeline",
+        raid_views.ProjectTimelineView.as_view(),
+        name="project-timeline",
     ),
     path("system/status", system_views.SystemStatusView.as_view(), name="system-status"),
     path("system/backups", system_views.BackupListView.as_view(), name="system-backups"),
