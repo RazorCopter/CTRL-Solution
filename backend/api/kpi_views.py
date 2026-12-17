@@ -16,10 +16,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalog.models import ControlDefinition
+from core import capabilities
 from core.exceptions import PreconditionRequired, RuleViolation, StaleResource
 from core.models import AdminAuditEvent, KpiSettings
 from core.permissions import CanManagePrivileges, CanReadPortfolio
-from domain import kpi
+from domain import kpi, lifecycle_kpi
 from domain.kpi_present import applied_payload, present
 from projects.models import Project
 
@@ -169,3 +170,23 @@ class SettingsView(APIView):
                 {"changes": {k: {"from": a, "to": b} for k, (a, b) in changed.items()}},
             )  # fmt: skip
         return Response(settings_payload(current))
+
+
+class LifecycleDashboardView(APIView):
+    """GET /api/v1/kpi/lifecycle — pipeline fasi, scadenze, effort aggregato e carico team (M8.B2)."""
+
+    permission_classes = [CanReadPortfolio]
+
+    def get(self, request) -> Response:
+        q = parse_query(request.query_params)
+        as_of, date_from, _preset = resolve_period(q)
+        offices = q.get("office") or []
+        office_id = str(offices[0]) if offices else None
+        include_team = capabilities.has_capability(request.user, capabilities.EFFORT_VIEW_TEAM)
+        body = lifecycle_kpi.compute_lifecycle_dashboard(
+            as_of=as_of,
+            date_from=date_from,
+            office_id=office_id,
+            include_team=include_team,
+        )
+        return Response(body)

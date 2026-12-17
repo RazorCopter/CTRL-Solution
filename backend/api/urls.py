@@ -68,6 +68,7 @@ urlpatterns = [
     ),
     path("admin/audit", admin_views.AuditLogView.as_view(), name="admin-audit"),
     path("kpi/dashboard", kpi_views.DashboardView.as_view(), name="kpi-dashboard"),
+    path("kpi/lifecycle", kpi_views.LifecycleDashboardView.as_view(), name="kpi-lifecycle"),
     path("kpi/settings", kpi_views.SettingsView.as_view(), name="kpi-settings"),
     # M6.B2: ciclo di vita, fasi, gate, assegnazioni e stakeholder
     path(

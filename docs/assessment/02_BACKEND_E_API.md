@@ -19,6 +19,7 @@ Il backend segue una separazione netta:
 | `deliverables.py` | (M7.B1) Deliverable architetturali: approvazione Solution Design (`deliverables.approve`), auto-numerazione ADR, decisioni su Deroghe |
 | `timeline.py` | (M7.B3) Feed cronologico unificato di progetto con whitelist esplicita (`TIMELINE_ACTION_WHITELIST`, mai eventi admin/auth/backup/import) |
 | `effort.py` | (M8.B1) Effort stime & consuntivo (R13: `0 < hours <= 24`, IL-043: separazione `effort.view_aggregate` vs `effort.view_team`) |
+| `lifecycle_kpi.py` | (M8.B2) Motore KPI E2E a query fisse (pipeline fasi, scadenze debiti multi-origine/RAID/deroghe, effort aggregato, carico team IL-043) |
 | `kpi.py` | Motore KPI puro: `load_portfolio()` (query fisse, esclude archiviati), `compute_dashboard()`, formule IAA/readiness/aging/trend/copertura/effort |
 | `kpi_present.py` | Presentazione deterministica del risultato di `compute_dashboard()` (percentuali 2 decimali, date ISO, nessun float) — condivisa da API M3 e snapshot M4 |
 | `report_payload.py` | Assemblatori dei payload canonici `PORTFOLIO` e `PROJECT` a partire da `kpi`/`kpi_present` |
@@ -38,7 +39,7 @@ Fonte: `backend/api/urls.py` (OpenAPI live su `/api/v1/schema` e `/api/v1/docs`;
 | Area | Endpoint | View / File | Note e permessi |
 |---|---|---|---|
 | **Auth** | `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` | `auth_views.py` | Session cookie + CSRF (`ag_csrftoken`); login throttled (`10/min`) |
-| **KPI** | `GET /kpi/dashboard` | `kpi_views.py` | `portfolio.read`; filtri `as_of`, `preset`/`from`, `office`, `architect`, `status`, `scope`, `priority` |
+| **KPI** | `GET /kpi/dashboard`, `GET /kpi/lifecycle` | `kpi_views.py` | `portfolio.read`; `/kpi/lifecycle` include `team_workload` solo per `effort.view_team` (IL-043) |
 | **KPI Settings** | `GET / PATCH /kpi/settings` | `kpi_views.py` | Lettura tutti; `PATCH` solo Admin + lock ottimistico + audit |
 | **Progetti** | `CRUD /projects`, `POST /projects/:id/archive`, `unarchive`, `PATCH /:id/controls`, `POST /plan-batch` | `project_views.py` | `DELETE`/`archive`/`unarchive` solo `projects.delete` (Admin); lista esclude archiviati di default (`?archived=true`) |
 | **Progetti (viste)** | `GET /projects/:id/matrix`, `GET /projects/export`, `GET /projects/:id/export` | `project_views.py` | Matrice controlli×sessioni; export `.xlsx` (`exports.run`) |
