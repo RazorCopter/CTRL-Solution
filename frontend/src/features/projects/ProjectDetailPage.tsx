@@ -15,21 +15,27 @@ import { PROJECT_TYPE_LABEL } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
 
 import { ClosureTab } from "./ClosureTab";
+import { DeliverablesTab } from "./DeliverablesTab";
 import { MatrixTab } from "./MatrixTab";
 import { OverviewTab } from "./OverviewTab";
 import { ProjectAdminActions } from "./ProjectAdminActions";
 import { ProjectRemediationCard } from "./ProjectRemediationCard";
 import { useProject } from "./queries";
+import { RaidAndMinutesTab } from "./RaidAndMinutesTab";
 import { SessionsTab } from "./SessionsTab";
 import { ProjectGovernanceTab } from "./ProjectGovernanceTab";
 import { ProjectLifecycleBar } from "./LifecyclePanel";
+import { TimelineTab } from "./TimelineTab";
 import { IaaGauge, NextVerificationChip } from "./ui";
 
 const TABS = [
   { value: "panoramica", label: "Panoramica" },
   { value: "matrice", label: "Matrice" },
   { value: "sessioni", label: "Sessioni" },
+  { value: "deliverable", label: "Deliverable & ADR" },
+  { value: "raid", label: "RAID & Verbali" },
   { value: "governance", label: "Debiti & Board" },
+  { value: "timeline", label: "Timeline" },
   { value: "chiusura", label: "Chiusura" },
 ] as const;
 
@@ -244,11 +250,20 @@ export function ProjectDetailPage() {
         <Tabs.Content value="sessioni" className="focus-visible:outline-none">
           <SessionsTab project={p} />
         </Tabs.Content>
+        <Tabs.Content value="deliverable" className="focus-visible:outline-none">
+          <DeliverablesTab project={p} />
+        </Tabs.Content>
+        <Tabs.Content value="raid" className="focus-visible:outline-none">
+          <RaidAndMinutesTab project={p} />
+        </Tabs.Content>
         <Tabs.Content value="chiusura" className="focus-visible:outline-none">
           <ClosureTab project={p} />
         </Tabs.Content>
         <Tabs.Content value="governance" className="focus-visible:outline-none">
           <ProjectGovernanceTab project={p} />
+        </Tabs.Content>
+        <Tabs.Content value="timeline" className="focus-visible:outline-none">
+          <TimelineTab project={p} />
         </Tabs.Content>
       </Tabs.Root>
     </section>

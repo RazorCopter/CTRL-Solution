@@ -3,7 +3,11 @@ export interface Debt {
   project: string;
   project_code: string;
   project_name: string;
-  control_code: string;
+  origin_kind?: "CONTROL" | "ADR" | "DEROGATION" | "MANUAL";
+  origin_label?: string;
+  control_code: string | null;
+  severity?: string;
+  category?: string;
   external_id: string;
   description: string;
   owner: string | null;
@@ -37,7 +41,11 @@ export interface ScheduleRow {
   project: string;
   project_code: string;
   project_name: string;
-  control_code: string;
+  origin_kind?: "CONTROL" | "ADR" | "DEROGATION" | "MANUAL";
+  origin_label?: string;
+  control_code: string | null;
+  severity?: string;
+  category?: string;
   external_id: string;
   owner_name: string | null;
   due_date: string | null;

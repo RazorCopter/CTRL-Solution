@@ -4,18 +4,25 @@ import { ApiError, api } from "@/lib/api";
 import { useList } from "@/lib/useList";
 
 import type {
+  AdrRow,
   ApplicationCI,
   Architect,
   CatalogVersionRef,
+  DerogationRow,
+  IntegrationRow,
   MatrixData,
+  MeetingMinuteRow,
   Office,
   PersonRef,
   ProjectDetail,
   ProjectLifecycleDetail,
   ProjectStakeholderRow,
+  RaidItemRow,
   SessionDetail,
   SessionSummary,
+  SolutionDesignRow,
   SupplierRef,
+  TimelineEventRow,
 } from "./types";
 
 export function useProject(projectId: string | undefined) {
@@ -76,6 +83,58 @@ export function useProjectStakeholders(projectId: string | undefined) {
   });
 }
 
+export const useProjectDesigns = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["project-designs", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<SolutionDesignRow[]>(`/projects/${projectId}/designs`),
+  });
+
+export const useProjectAdrs = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["project-adrs", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<AdrRow[]>(`/projects/${projectId}/adrs`),
+  });
+
+export const useProjectIntegrations = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["project-integrations", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<IntegrationRow[]>(`/projects/${projectId}/integrations`),
+  });
+
+export const useProjectDerogations = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["project-derogations", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<DerogationRow[]>(`/projects/${projectId}/derogations`),
+  });
+
+export const useProjectRaid = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["project-raid", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<RaidItemRow[]>(`/projects/${projectId}/raid`),
+  });
+
+export const useProjectMinutes = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["project-minutes", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () => api.get<MeetingMinuteRow[]>(`/projects/${projectId}/minutes`),
+  });
+
+export const useProjectTimeline = (projectId: string | undefined) =>
+  useQuery({
+    queryKey: ["project-timeline", projectId],
+    enabled: Boolean(projectId),
+    queryFn: () =>
+      api.get<{ project_id: string; events: TimelineEventRow[] }>(
+        `/projects/${projectId}/timeline`,
+      ),
+  });
+
 /** Dopo una scrittura si ricaricano progetto, sessioni, matrice ed elenco progetti. */
 export function useRefreshProject() {
   const queryClient = useQueryClient();
@@ -88,6 +147,15 @@ export function useRefreshProject() {
         "project-matrix",
         "project-lifecycle",
         "project-stakeholders",
+        "project-designs",
+        "project-adrs",
+        "project-integrations",
+        "project-derogations",
+        "project-raid",
+        "project-minutes",
+        "project-timeline",
+        "debts",
+        "schedule",
         "intake",
         "session",
       ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),

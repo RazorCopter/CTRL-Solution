@@ -58,6 +58,24 @@ const LABELS: Record<string, string> = {
   ALTA: "Alta",
   MEDIA: "Media",
   BASSA: "Bassa",
+  CRITICA: "Critica",
+  // M7: deliverable, origine debiti, RAID
+  IN_REVIEW: "In review",
+  SUPERATO: "Superato",
+  PROPOSTA: "Proposta",
+  SUPERATA: "Superata",
+  IDENTIFICATA: "Identificata",
+  IN_DESIGN: "In design",
+  CONFERMATA: "Confermata",
+  DEPRECATA: "Deprecata",
+  SCADUTA: "Scaduta",
+  RIENTRATA: "Rientrata",
+  CONTROL: "Controllo",
+  ADR: "ADR",
+  DEROGATION: "Deroga",
+  MANUAL: "Manuale",
+  IN_CORSO: "In corso",
+  MITIGATO: "Mitigato",
 };
 
 // Colore + testo (mai solo colore): l'icona/testo resta leggibile anche per i daltonici.
@@ -92,8 +110,19 @@ const TONES: Record<string, Tone> = {
   RESPINTO: "danger",
   IN_VALUTAZIONE: "warn",
   ALTA: "danger",
+  CRITICA: "danger",
   MEDIA: "warn",
   BASSA: "neutral",
+  IN_REVIEW: "warn",
+  PROPOSTA: "warn",
+  IDENTIFICATA: "neutral",
+  IN_DESIGN: "warn",
+  CONFERMATA: "ok",
+  DEPRECATA: "neutral",
+  SCADUTA: "danger",
+  RIENTRATA: "ok",
+  IN_CORSO: "warn",
+  MITIGATO: "ok",
 };
 
 export function StatusBadge({ status }: { status: string }) {

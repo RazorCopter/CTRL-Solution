@@ -514,13 +514,14 @@ export function DebtsPanel({
   project?: ProjectDetail;
 }) {
   const [status, setStatus] = useState("APERTO");
+  const [originKind, setOriginKind] = useState("");
   const [closing, setClosing] = useState<Debt | null>(null);
   const [editing, setEditing] = useState<Debt | null>(null);
   const [deleting, setDeleting] = useState<Debt | null>(null);
   const [creating, setCreating] = useState(false);
   const debts = useList<Debt>(
     "debts",
-    `/debts?${projectId ? `project=${projectId}&` : ""}status=${status}`,
+    `/debts?${projectId ? `project=${projectId}&` : ""}status=${status}${originKind ? `&origin_kind=${originKind}` : ""}`,
   );
   const openDebts = useList<Debt>(
     "debts",
@@ -540,6 +541,20 @@ export function DebtsPanel({
           >
             <option value="APERTO">Aperti</option>
             <option value="CHIUSO">Chiusi</option>
+          </Select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          Origine
+          <Select
+            value={originKind}
+            onChange={(e) => setOriginKind(e.target.value)}
+            aria-label="Origine dei debiti"
+          >
+            <option value="">Tutte</option>
+            <option value="CONTROL">Controllo</option>
+            <option value="ADR">ADR</option>
+            <option value="DEROGATION">Deroga</option>
+            <option value="MANUAL">Manuale</option>
           </Select>
         </label>
         <span className="text-sm tabular-nums text-muted-foreground">
@@ -593,7 +608,7 @@ export function DebtsPanel({
               {debts.data.map((d) => (
                 <tr
                   key={d.id}
-                  data-testid={`debt-${d.external_id || d.control_code}`}
+                  data-testid={`debt-${d.external_id || d.origin_label || d.control_code || d.id}`}
                   className={rowClass}
                 >
                   <td className={cn(cellClass, "max-w-[20rem]")}>
@@ -612,7 +627,12 @@ export function DebtsPanel({
                       <ProjectLink id={d.project} code={d.project_code} name={d.project_name} />
                     </td>
                   )}
-                  <td className={cn(cellClass, "font-mono")}>{d.control_code}</td>
+                  <td className={cn(cellClass, "font-mono")}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {d.origin_kind && <StatusBadge status={d.origin_kind} />}
+                      <span>{d.control_code ?? d.origin_label ?? "–"}</span>
+                    </div>
+                  </td>
                   <td className={cn(cellClass, "max-w-[12rem] break-words")}>
                     {d.owner_name ?? <Missing />}
                   </td>
@@ -678,7 +698,13 @@ export function DebtsPanel({
       {creating && project && (
         <NewDebtDialog
           project={project}
-          openControls={new Set((openDebts.data ?? []).map((d) => d.control_code))}
+          openControls={
+            new Set(
+              (openDebts.data ?? [])
+                .map((d) => d.control_code)
+                .filter((c): c is string => Boolean(c)),
+            )
+          }
           onClose={() => setCreating(false)}
         />
       )}

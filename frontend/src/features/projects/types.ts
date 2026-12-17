@@ -210,6 +210,104 @@ export interface ProjectLifecycleDetail {
   assignments: AssignmentHistoryRow[];
 }
 
+export interface SolutionDesignRow {
+  id: string;
+  project: string;
+  version_label: string;
+  title: string;
+  status: string;
+  document_url: string;
+  file_name: string | null;
+  download_url: string | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  notes: string;
+  created_at: string;
+  version: number;
+}
+
+export interface AdrRow {
+  id: string;
+  project: string;
+  code: string;
+  title: string;
+  status: string;
+  context: string;
+  options_considered: string;
+  decision: string;
+  consequences: string;
+  decided_at: string | null;
+  decided_by_name: string | null;
+  created_at: string;
+  version: number;
+}
+
+export interface IntegrationRow {
+  id: string;
+  project: string;
+  source_system: string;
+  target_system: string;
+  protocol: string;
+  direction: string;
+  status: string;
+  description: string;
+  version: number;
+}
+
+export interface DerogationRow {
+  id: string;
+  project: string;
+  standard_ref: string;
+  title: string;
+  rationale: string;
+  risk_mitigation: string;
+  status: string;
+  expiry_date: string | null;
+  version: number;
+}
+
+export interface RaidItemRow {
+  id: string;
+  project: string;
+  kind: "RISK" | "ACTION" | "ISSUE" | "DEPENDENCY";
+  code: string;
+  title: string;
+  description: string;
+  severity: string;
+  status: string;
+  owner: string | null;
+  owner_name: string | null;
+  due_date: string | null;
+  mitigation_plan: string;
+  source_minute: string | null;
+  source_minute_title: string | null;
+  version: number;
+}
+
+export interface MeetingMinuteRow {
+  id: string;
+  project: string;
+  meeting_date: string;
+  title: string;
+  attendees: string;
+  summary: string;
+  external_url: string;
+  file_name: string | null;
+  download_url: string | null;
+  actions_count: number;
+  version: number;
+}
+
+export interface TimelineEventRow {
+  id: string;
+  category: string;
+  title: string;
+  detail: string;
+  occurred_at: string;
+  actor: string | null;
+  badge: string;
+}
+
 export type SessionStatus = "PIANIFICATA" | "ESEGUITA" | "ANNULLATA";
 
 export interface SessionSummary {
