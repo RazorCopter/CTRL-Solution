@@ -12,7 +12,7 @@ import { Link } from "react-router-dom";
 
 import { Button, Input, Select } from "@/components/Controls";
 import { useToast } from "@/components/Toast";
-import { errorMessage } from "@/features/projects/queries";
+import { errorMessage, usePersons } from "@/features/projects/queries";
 import type { ProjectRow } from "@/features/projects/types";
 import { api } from "@/lib/api";
 import { addDaysIso, formatDate, todayIso } from "@/lib/dates";
@@ -54,12 +54,13 @@ function mapCategory(issue: RedmineIssue): string {
     "Categoria Debito",
     "Categoria e Tipologia Debito",
   ).toLowerCase();
-  if (cat.includes("doc")) return "DOCUMENTAZIONE";
+  if (cat.includes("doc")) return "DOCUMENTALE";
   if (cat.includes("sicur") || cat.includes("sec")) return "SICUREZZA";
-  if (cat.includes("perf")) return "PERFORMANCE";
-  if (cat.includes("resil")) return "RESILIENZA";
-  if (cat.includes("arch")) return "ARCHITETTURA";
-  return "ALTRO";
+  if (cat.includes("dat")) return "DATI";
+  if (cat.includes("integ")) return "INTEGRAZIONE";
+  if (cat.includes("oper") || cat.includes("perf") || cat.includes("resil")) return "OPERATIVO";
+  if (cat.includes("arch")) return "ARCHITETTURALE";
+  return "";
 }
 
 function isRedmineClosed(issue: RedmineIssue): boolean {
@@ -89,6 +90,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
   });
   const debts = useList<Debt>("debts", "/debts");
   const projects = useList<ProjectRow>("projects", "/projects");
+  const persons = usePersons();
 
   const [issues, setIssues] = useState<RedmineIssue[] | null>(null);
   const [totalCount, setTotalCount] = useState(0);
@@ -98,6 +100,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manualProjectByIssue, setManualProjectByIssue] = useState<Record<number, string>>({});
+  const [manualOwnerByIssue, setManualOwnerByIssue] = useState<Record<number, string>>({});
   const [importingId, setImportingId] = useState<number | null>(null);
 
   const baseUrl = (settings.data?.base_url || "https://redmine.gbm.lan").replace(/\/+$/, "");
@@ -192,7 +195,15 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
   }, [issues, debtByExtId, debts.data]);
 
   const importDebt = useMutation({
-    mutationFn: async ({ issue, projectId }: { issue: RedmineIssue; projectId: string }) => {
+    mutationFn: async ({
+      issue,
+      projectId,
+      ownerId,
+    }: {
+      issue: RedmineIssue;
+      projectId: string;
+      ownerId: string;
+    }) => {
       setImportingId(issue.id);
       const rmDue =
         parseRedmineDate(getCustomField(issue, "Chiusura prevista Remediation")) ||
@@ -214,6 +225,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
 
       return api.post<Debt>("/debts", {
         project: projectId,
+        owner: ownerId,
         origin_kind: "MANUAL",
         external_id: `#${issue.id}`,
         category: mapCategory(issue),
@@ -370,6 +382,14 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                           "Owner della Remediation",
                           "Owner del Debito",
                         );
+                        const matchedOwner = owner
+                          ? (persons.data ?? []).find(
+                              (p) =>
+                                p.full_name.trim().toLowerCase() === owner.trim().toLowerCase(),
+                            )
+                          : undefined;
+                        const selectedOwnerId =
+                          matchedOwner?.id || manualOwnerByIssue[issue.id] || "";
                         return (
                           <tr key={issue.id} className="hover:bg-elevated">
                             <td className="whitespace-nowrap px-3 py-2 font-mono">
@@ -424,6 +444,26 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                             </td>
                             <td className="whitespace-nowrap px-3 py-2">
                               <p>{owner || "–"}</p>
+                              {!matchedOwner && (
+                                <Select
+                                  value={selectedOwnerId}
+                                  onChange={(e) =>
+                                    setManualOwnerByIssue((prev) => ({
+                                      ...prev,
+                                      [issue.id]: e.target.value,
+                                    }))
+                                  }
+                                  aria-label={`Owner per ticket #${issue.id}`}
+                                  className="mt-1 h-7 w-44 text-xs"
+                                >
+                                  <option value="">Seleziona owner…</option>
+                                  {(persons.data ?? []).map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.full_name}
+                                    </option>
+                                  ))}
+                                </Select>
+                              )}
                               <p className="text-2xs tabular-nums text-muted-foreground">
                                 {rmDue ? formatDate(rmDue) : "Senza scadenza"}
                               </p>
@@ -432,9 +472,17 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                               {canManage ? (
                                 <Button
                                   variant="primary"
-                                  disabled={!selectedProjectId || importingId === issue.id}
+                                  disabled={
+                                    !selectedProjectId ||
+                                    !selectedOwnerId ||
+                                    importingId === issue.id
+                                  }
                                   onClick={() =>
-                                    importDebt.mutate({ issue, projectId: selectedProjectId })
+                                    importDebt.mutate({
+                                      issue,
+                                      projectId: selectedProjectId,
+                                      ownerId: selectedOwnerId,
+                                    })
                                   }
                                 >
                                   {importingId === issue.id ? (
