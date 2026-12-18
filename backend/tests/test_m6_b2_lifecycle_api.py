@@ -138,15 +138,19 @@ def test_intake_e_triage_g1_completo_r8_r3(api_as, catalog_2026, registry, users
     body = res.json()
     proj_id = body["id"]
     ver = body["version"]
+    assert body["code"].startswith("TKT-")
     assert body["status"] == "BOZZA"
     assert body["lifecycle_phase"] == "INTAKE"
     assert body["triage_status"] == "DA_VALUTARE"
     assert body["managed_in_app"] is True
 
-    # Coda intake lo elenca
+    # Coda intake lo elenca, ma NON compare nella lista /projects finché è in INTAKE
     queue = lead.get(f"{API}/intake").json()
     items = queue["results"] if isinstance(queue, dict) else queue
     assert any(p["id"] == proj_id for p in items)
+    projects_list = lead.get(f"{API}/projects").json()
+    p_items = projects_list["results"] if isinstance(projects_list, dict) else projects_list
+    assert not any(p["id"] == proj_id for p in p_items)
 
     # Architect non può fare triage
     assert arch.post(
@@ -198,10 +202,16 @@ def test_intake_e_triage_g1_completo_r8_r3(api_as, catalog_2026, registry, users
     )
     assert accepted.status_code == 200
     acc = accepted.json()
+    assert acc["code"].startswith("SOL-")
     assert acc["status"] == "ATTIVO"
     assert acc["lifecycle_phase"] == "ANALISI"
     assert acc["triage_status"] == "ACCETTATA"
     assert acc["next_verification"] == {"date": (today + D(days=10)).isoformat(), "state": "OK"}
+
+    # Dopo promozione G1 compare nella lista /projects con codice SOL-
+    projects_after = lead.get(f"{API}/projects").json()
+    p_after = projects_after["results"] if isinstance(projects_after, dict) else projects_after
+    assert any(p["id"] == proj_id and p["code"].startswith("SOL-") for p in p_after)
 
     proj = Project.objects.get(pk=proj_id)
     assert proj.controls.count() == 15

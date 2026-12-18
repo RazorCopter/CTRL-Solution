@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Download, Inbox, Plus } from "lucide-react";
+import { Download, Inbox, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -25,13 +25,14 @@ import {
 import type { ProjectRow, TriageStatus } from "@/features/projects/types";
 import { api } from "@/lib/api";
 import { formatDate, todayIso } from "@/lib/dates";
-import { canSubmitIntake, canTriageIntake } from "@/lib/permissions";
+import { canDeleteProjects, canSubmitIntake, canTriageIntake } from "@/lib/permissions";
 
 interface IntakeRow extends ProjectRow {
   intake_requester?: string;
   intake_requested_at?: string | null;
   intake_priority?: string;
   triage_status?: TriageStatus;
+  version?: number;
 }
 
 interface Paginated<T> {
@@ -49,6 +50,7 @@ export function IntakePage() {
   const [showNew, setShowNew] = useState(false);
   const [showRedmine, setShowRedmine] = useState(false);
   const [triaging, setTriaging] = useState<IntakeRow | null>(null);
+  const [deleting, setDeleting] = useState<IntakeRow | null>(null);
 
   const queryParams = useMemo(() => {
     const p = new URLSearchParams();
@@ -76,6 +78,7 @@ export function IntakePage() {
 
   const canSubmit = canSubmitIntake(session);
   const canTriage = canTriageIntake(session);
+  const canDelete = canDeleteProjects(session);
 
   const columns = useMemo<ColumnDef<IntakeRow>[]>(
     () => [
@@ -134,16 +137,29 @@ export function IntakePage() {
         id: "actions",
         header: "",
         cell: ({ row }) =>
-          canTriage ? (
-            <div className="flex justify-end">
-              <Button variant="secondary" onClick={() => setTriaging(row.original)}>
-                Triage
-              </Button>
+          canTriage || canDelete ? (
+            <div className="flex justify-end gap-1.5">
+              {canTriage && (
+                <Button variant="secondary" onClick={() => setTriaging(row.original)}>
+                  Triage
+                </Button>
+              )}
+              {canDelete && (
+                <Button
+                  variant="secondary"
+                  className="px-2"
+                  title="Elimina richiesta"
+                  aria-label={`Elimina ${row.original.code}`}
+                  onClick={() => setDeleting(row.original)}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </Button>
+              )}
             </div>
           ) : null,
       },
     ],
-    [canTriage],
+    [canTriage, canDelete],
   );
 
   return (
@@ -245,7 +261,7 @@ export function IntakePage() {
             toast({
               title:
                 decision === "ACCETTATA"
-                  ? "Intake accettato: progetto avviato in Analisi"
+                  ? "Intake accettato: progetto promosso in Analisi"
                   : "Esito triage registrato",
               tone: "ok",
             });
@@ -253,7 +269,74 @@ export function IntakePage() {
           }}
         />
       )}
+
+      {deleting && (
+        <DeleteIntakeModal
+          row={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(code) => {
+            setDeleting(null);
+            toast({ title: `Richiesta ${code} eliminata`, tone: "ok" });
+            void refresh();
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+function DeleteIntakeModal({
+  row,
+  onClose,
+  onDeleted,
+}: {
+  row: IntakeRow;
+  onClose: () => void;
+  onDeleted: (code: string) => void;
+}) {
+  const [reason, setReason] = useState("Rimozione ticket da coda intake");
+  const remove = useMutation({
+    mutationFn: () =>
+      api.delete(`/projects/${row.id}`, {
+        body: { reason: reason.trim() },
+        ...(row.version ? { ifMatch: `W/"${row.id}-${row.version}"` } : {}),
+      }),
+    onSuccess: () => onDeleted(row.code),
+  });
+  return (
+    <Modal
+      open
+      onOpenChange={(v) => !v && !remove.isPending && onClose()}
+      title={`Elimina richiesta ${row.code}`}
+      description={row.name}
+    >
+      <div className="space-y-4">
+        <Field label="Motivo eliminazione (min. 5 caratteri)" required>
+          <Input
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Motivo della rimozione"
+          />
+        </Field>
+        {remove.isError && (
+          <p role="alert" className="text-sm text-danger">
+            {errorMessage(remove.error)}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" disabled={remove.isPending} onClick={onClose}>
+            Annulla
+          </Button>
+          <Button
+            variant="danger"
+            disabled={remove.isPending || reason.trim().length < 5}
+            onClick={() => remove.mutate()}
+          >
+            Elimina
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

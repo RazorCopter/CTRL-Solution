@@ -135,7 +135,7 @@ def submit_intake(
         try:
             with transaction.atomic():
                 project = Project.objects.create(
-                    code=census_domain.next_project_code(on.year),
+                    code=census_domain.next_intake_code(on.year),
                     demand_id=data.get("demand_id", ""),
                     name=data["name"],
                     description=data.get("description", ""),
@@ -282,6 +282,9 @@ def triage_intake(
         project.catalog_version = catalog_version
 
     previous_owner = project.owner
+    previous_code = project.code
+    if project.code.startswith("TKT-"):
+        project.code = census_domain.next_project_code(on.year)
     project.owner = owner
     project.triage_status = Project.TriageStatus.ACCETTATA
     project.triage_notes = cleaned_notes
@@ -289,6 +292,15 @@ def triage_intake(
     if project.status == Project.Status.BOZZA:
         project.status = Project.Status.ATTIVO
     project.save()
+    if previous_code != project.code:
+        AdminAuditEvent.record(
+            "intake.promoted",
+            "Project",
+            project.pk,
+            str(project),
+            {"from_code": previous_code, "to_code": project.code},
+            actor=user,
+        )
     if co_architects is not None:
         project.co_architects.set(list(co_architects))
 

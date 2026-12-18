@@ -35,6 +35,19 @@ def next_project_code(year: int) -> str:
     return f"{prefix}{number:03d}"
 
 
+def next_intake_code(year: int) -> str:
+    """`TKT-AAAA-NNN`: progressivo per anno riservato alle richieste/ticket in Intake & Triage."""
+    prefix = f"TKT-{year}-"
+    last = (
+        Project.objects.filter(code__startswith=prefix)
+        .order_by("-code")
+        .values_list("code", flat=True)
+        .first()
+    )
+    number = int(last.rsplit("-", 1)[1]) + 1 if last else 1
+    return f"{prefix}{number:03d}"
+
+
 def validate_dates(
     start: dt.date | None, golive: dt.date | None, end: dt.date | None
 ) -> None:
