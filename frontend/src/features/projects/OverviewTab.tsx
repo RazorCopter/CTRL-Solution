@@ -1,14 +1,20 @@
+import { useMutation } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 
 import { HelpDot } from "@/components/Hint";
 import { StatusBadge } from "@/components/StatusBadge";
+import { useToast } from "@/components/Toast";
+import { api } from "@/lib/api";
 import { daysFromToday, formatDate, relativeDays } from "@/lib/dates";
 import { formatPercent } from "@/lib/format";
+import { type DistintaSolutionDesign } from "@/lib/redmineBridge";
 import { PROJECT_TYPE_LABEL, SCOPE_LABEL } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
 
 import { ApplicabilityDialog } from "./ApplicabilityDialog";
+import { DistintaSdPicker } from "./DistintaSdPicker";
 import { StakeholdersAndCisSection } from "./LifecyclePanel";
+import { errorMessage, useRefreshProject } from "./queries";
 import type { ProjectDetail } from "./types";
 import { DefinitionList, SectionCard } from "./ui";
 
@@ -44,9 +50,30 @@ const LINK_KIND: Record<string, string> = {
 };
 
 export function OverviewTab({ project: p }: { project: ProjectDetail }) {
+  const refresh = useRefreshProject();
+  const { toast } = useToast();
   const applicable = p.controls.filter((c) => c.applicable);
   const notApplicable = p.controls.filter((c) => !c.applicable);
   const golive = p.golive_planned_date;
+
+  const linkDistinta = useMutation({
+    mutationFn: (sd: DistintaSolutionDesign) =>
+      api.patch<ProjectDetail>(`/projects/${p.id}`, {
+        distinta_sd_id: sd.id,
+        distinta_sd_url: sd.url,
+        redmine_project_id: sd.redmineProjectId,
+        distinta_cis: sd.configurationItems.map((c) => c.name),
+        expected_version: p.version,
+      }),
+    onSuccess: async (_updated, sd) => {
+      await refresh();
+      toast({
+        title: `Solution Design #${sd.id} agganciato (${sd.configurationItems.length} CI sincronizzati)`,
+        tone: "ok",
+      });
+    },
+    onError: (err) => toast({ title: errorMessage(err), tone: "danger" }),
+  });
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -91,6 +118,25 @@ export function OverviewTab({ project: p }: { project: ProjectDetail }) {
               ["Descrizione", p.description || null],
               ["Tipologia", PROJECT_TYPE_LABEL[p.type] ?? null],
               ["ID demand", p.demand_id || null],
+              [
+                "Solution Design (Distinta)",
+                p.distinta_sd_id ? (
+                  <a
+                    href={
+                      p.distinta_sd_url ||
+                      `https://deploy.gbm.lan/admin/solution_designs/${p.distinta_sd_id}?locale=it`
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-accent hover:underline"
+                  >
+                    SD #{p.distinta_sd_id} <ExternalLink className="size-3" aria-hidden />
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">Non agganciato</span>
+                ),
+              ],
+              ["Progetto Redmine", p.redmine_project_id || null],
               ["Catalogo", `Versione ${p.catalog_version_code}`],
               [
                 "Origine",
@@ -113,6 +159,31 @@ export function OverviewTab({ project: p }: { project: ProjectDetail }) {
           />
         </SectionCard>
       </div>
+
+      {p.can_edit && p.status !== "CHIUSO" && (
+        <DistintaSdPicker
+          compact
+          title={
+            p.distinta_sd_id
+              ? `Solution Design Distinta:Next agganciato (SD #${p.distinta_sd_id}) — aggiorna / risincronizza CI`
+              : "Aggancia questo progetto a un Solution Design su Distinta:Next"
+          }
+          initialUrl={p.distinta_sd_url || (p.distinta_sd_id ? String(p.distinta_sd_id) : "")}
+          linkedSd={
+            p.distinta_sd_id
+              ? {
+                  id: p.distinta_sd_id,
+                  name: p.name,
+                  url:
+                    p.distinta_sd_url ||
+                    `https://deploy.gbm.lan/admin/solution_designs/${p.distinta_sd_id}?locale=it`,
+                  redmineProjectId: p.redmine_project_id,
+                }
+              : null
+          }
+          onSelect={(sd) => linkDistinta.mutate(sd)}
+        />
+      )}
 
       <SectionCard title="Riferimenti">
         {p.links.length === 0 ? (

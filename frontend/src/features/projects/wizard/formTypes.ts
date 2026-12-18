@@ -12,6 +12,10 @@ export interface ProjectFormValues {
   description: string;
   type: string;
   demand_id: string;
+  distinta_sd_id: number | null;
+  distinta_sd_url: string;
+  redmine_project_id: string;
+  distinta_cis: string[];
   links: ProjectLink[];
   // 2 · organizzazione
   change_office: string;
@@ -34,6 +38,10 @@ export const EMPTY_VALUES: ProjectFormValues = {
   description: "",
   type: "",
   demand_id: "",
+  distinta_sd_id: null,
+  distinta_sd_url: "",
+  redmine_project_id: "",
+  distinta_cis: [],
   links: [],
   change_office: "",
   pm: "",
@@ -55,6 +63,10 @@ export function valuesFromProject(project: ProjectDetail): ProjectFormValues {
     description: project.description,
     type: project.type,
     demand_id: project.demand_id,
+    distinta_sd_id: project.distinta_sd_id ?? null,
+    distinta_sd_url: project.distinta_sd_url ?? "",
+    redmine_project_id: project.redmine_project_id ?? "",
+    distinta_cis: [],
     links: project.links.map(({ kind, label, url }) => ({ kind, label, url })),
     change_office: project.change_office ?? "",
     pm: project.pm ?? "",
@@ -89,6 +101,10 @@ export function commonPayload(values: ProjectFormValues) {
     description: values.description.trim(),
     type: values.type,
     demand_id: values.demand_id.trim(),
+    distinta_sd_id: values.distinta_sd_id,
+    distinta_sd_url: values.distinta_sd_url.trim(),
+    redmine_project_id: values.redmine_project_id.trim(),
+    ...(values.distinta_cis.length > 0 ? { distinta_cis: values.distinta_cis } : {}),
     links: values.links
       .filter((link) => link.url.trim())
       .map((link) => ({

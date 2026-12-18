@@ -45,29 +45,34 @@ function readFormValues() {
     saTrackerId: $("saTrackerId").value.trim(),
     debtProject: $("debtProject").value.trim(),
     debtTrackerId: $("debtTrackerId").value.trim(),
+    distintaBaseUrl: $("distintaBaseUrl").value.trim(),
+    distintaToken: $("distintaToken").value.trim(),
   };
 }
 
-async function ensureHostPermission(baseUrl) {
+async function ensureHostPermission(urlStr) {
   try {
-    const origin = `${new URL(baseUrl).origin}/*`;
+    if (!urlStr) return;
+    const origin = `${new URL(urlStr).origin}/*`;
     const has = await chrome.permissions.contains({ origins: [origin] });
     if (!has) {
       await chrome.permissions.request({ origins: [origin] });
     }
   } catch {
-    // URL non valido o permesso già coperto da host_permissions
+    // ignore
   }
 }
 
 async function loadInitialConfig() {
   const cfg = await send("GET_CONFIG");
-  $("baseUrl").value = cfg.baseUrl || "";
+  $("baseUrl").value = cfg.baseUrl || "https://redmine.gbm.lan";
   $("apiKey").value = cfg.apiKey || "";
   $("saProject").value = cfg.saProject || "richieste-sa";
   $("saTrackerId").value = cfg.saTrackerId || "259";
   $("debtProject").value = cfg.debtProject || "gestione-debito-tecnico";
   $("debtTrackerId").value = cfg.debtTrackerId || "";
+  $("distintaBaseUrl").value = cfg.distintaBaseUrl || "https://deploy.gbm.lan";
+  $("distintaToken").value = cfg.distintaToken || "";
 }
 
 $("config-form").addEventListener("submit", async (e) => {
@@ -75,6 +80,7 @@ $("config-form").addEventListener("submit", async (e) => {
   try {
     const vals = readFormValues();
     await ensureHostPermission(vals.baseUrl);
+    await ensureHostPermission(vals.distintaBaseUrl);
     await send("SAVE_CONFIG", vals);
     showStatus("ok", "Configurazione salvata localmente nel browser.");
   } catch (err) {
@@ -93,8 +99,8 @@ $("btn-test").addEventListener("click", async () => {
       [res.user?.firstname, res.user?.lastname].filter(Boolean).join(" ") ||
       res.user?.login ||
       "utente autenticato";
-    showStatus("ok", `Connessione OK! Autenticato come: ${fullName} (id ${res.user?.id ?? "n.d."}).`);
-    showOutput("Utente corrente (/users/current.json)", res.user);
+    showStatus("ok", `Redmine OK! Autenticato come: ${fullName} (id ${res.user?.id ?? "n.d."}).`);
+    showOutput("Utente Redmine", res.user);
   } catch (err) {
     showStatus("err", err.message);
   }
@@ -103,19 +109,15 @@ $("btn-test").addEventListener("click", async () => {
 $("btn-sa").addEventListener("click", async () => {
   try {
     const vals = readFormValues();
-    await ensureHostPermission(vals.baseUrl);
     await send("SAVE_CONFIG", vals);
-    showStatus("info", `Lettura ticket ${vals.saProject} (tracker ${vals.saTrackerId})...`);
+    showStatus("info", `Lettura ticket ${vals.saProject}...`);
     const res = await send("FETCH_ISSUES", {
       project_id: vals.saProject,
       tracker_id: vals.saTrackerId,
       status_id: "open",
       limit: 5,
     });
-    showStatus(
-      "ok",
-      `Richieste SA OK: trovati ${res.total_count} ticket aperti (mostrati i primi ${res.issues.length}).`
-    );
+    showStatus("ok", `Richieste SA OK: ${res.total_count} ticket aperti.`);
     showOutput(`Richieste SA (${res.issues.length}/${res.total_count})`, res.issues);
   } catch (err) {
     showStatus("err", err.message);
@@ -125,7 +127,6 @@ $("btn-sa").addEventListener("click", async () => {
 $("btn-debt").addEventListener("click", async () => {
   try {
     const vals = readFormValues();
-    await ensureHostPermission(vals.baseUrl);
     await send("SAVE_CONFIG", vals);
     showStatus("info", `Lettura ticket ${vals.debtProject}...`);
     const res = await send("FETCH_ISSUES", {
@@ -134,30 +135,35 @@ $("btn-debt").addEventListener("click", async () => {
       status_id: "open",
       limit: 5,
     });
-    showStatus(
-      "ok",
-      `Debito Tecnico OK: trovati ${res.total_count} ticket aperti (mostrati i primi ${res.issues.length}).`
-    );
+    showStatus("ok", `Debito Tecnico OK: ${res.total_count} ticket aperti.`);
     showOutput(`Debito Tecnico (${res.issues.length}/${res.total_count})`, res.issues);
   } catch (err) {
     showStatus("err", err.message);
   }
 });
 
-$("btn-single").addEventListener("click", async () => {
-  const issueId = $("singleIssueId").value.trim().replace(/^#/, "");
-  if (!issueId) {
-    showStatus("err", "Inserisci un numero di ticket (es. 313868).");
+$("btn-sd").addEventListener("click", async () => {
+  const raw = $("singleSdId").value.trim();
+  const match = raw.match(/solution_designs\/(\d+)/) || raw.match(/^(\d+)$/);
+  if (!match) {
+    showStatus("err", "Inserisci un ID Solution Design (es. 1322) o un link Distinta.");
     return;
   }
   try {
     const vals = readFormValues();
-    await ensureHostPermission(vals.baseUrl);
+    await ensureHostPermission(vals.distintaBaseUrl);
     await send("SAVE_CONFIG", vals);
-    showStatus("info", `Lettura ticket #${issueId}...`);
-    const res = await send("FETCH_ISSUE", { issue_id: issueId });
-    showStatus("ok", `Ticket #${issueId} recuperato: ${res.issue?.subject || ""}`);
-    showOutput(`Ticket #${issueId}`, res.issue);
+    showStatus("info", `Lettura Solution Design #${match[1]} da Distinta:Next...`);
+    const res = await send("DISTINTA_GET_SD", {
+      sd_id: match[1],
+      distintaBaseUrl: vals.distintaBaseUrl,
+      distintaToken: vals.distintaToken,
+    });
+    showStatus(
+      "ok",
+      `Distinta OK! SD #${res.id}: "${res.name}" (${res.configurationItems.length} CI, Redmine project: ${res.redmineProjectId || "n.d."}).`
+    );
+    showOutput(`Solution Design #${res.id}`, res);
   } catch (err) {
     showStatus("err", err.message);
   }

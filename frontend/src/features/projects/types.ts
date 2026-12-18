@@ -29,6 +29,9 @@ export interface ProjectRow {
   archived: boolean;
   archived_at: string | null;
   archived_reason: string;
+  distinta_sd_id?: number | null;
+  distinta_sd_url?: string;
+  redmine_project_id?: string;
 }
 
 export interface ProjectControl {

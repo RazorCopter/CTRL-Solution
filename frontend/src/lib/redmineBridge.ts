@@ -13,11 +13,33 @@ export interface RedmineBridgePing {
   installed: boolean;
   version: string;
   configured: boolean;
+  distintaConfigured?: boolean;
   baseUrl: string;
   saProject: string;
   saTrackerId: string;
   debtProject: string;
   debtTrackerId?: string;
+  distintaBaseUrl?: string;
+}
+
+export interface DistintaConfigurationItem {
+  id: number;
+  name: string;
+}
+
+export interface DistintaSolutionDesign {
+  ok: boolean;
+  id: number;
+  name: string;
+  redmineProjectId: string;
+  url: string;
+  configurationItems: DistintaConfigurationItem[];
+}
+
+export interface DistintaSearchResult {
+  ok: boolean;
+  total_count: number;
+  items: { id: number; name: string }[];
 }
 
 export interface RedmineRef {
@@ -205,4 +227,30 @@ export function normalizeRedmineId(value: string | number | null | undefined): s
   return String(value ?? "")
     .trim()
     .replace(/^#/, "");
+}
+
+/** Estrae l'ID numerico di un Solution Design da un link Distinta o da un numero. */
+export function extractDistintaSdId(input: string): number | null {
+  const s = input.trim();
+  const match = s.match(/solution_designs\/(\d+)/i) || s.match(/^(\d+)$/);
+  if (!match) return null;
+  const n = Number(match[1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export function fetchDistintaSolutionDesign(
+  sdId: number | string,
+): Promise<DistintaSolutionDesign> {
+  return sendBridgeRequest<DistintaSolutionDesign>(
+    "DISTINTA_GET_SD",
+    { sd_id: String(sdId) },
+    25000,
+  );
+}
+
+export function searchDistintaSolutionDesigns(
+  query: string,
+  limit = 25,
+): Promise<DistintaSearchResult> {
+  return sendBridgeRequest<DistintaSearchResult>("DISTINTA_SEARCH_SD", { query, limit }, 30000);
 }

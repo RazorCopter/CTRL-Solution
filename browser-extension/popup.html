@@ -3,18 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CTRL Solution · Redmine Bridge</title>
+    <title>CTRL Solution · Intranet Bridge</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <header class="header">
       <div class="eyebrow">CTRL SOLUTION</div>
-      <h1>Redmine Bridge</h1>
-      <p class="subtitle">Connettore locale verso Redmine aziendale (SOLO lettura)</p>
+      <h1>Intranet Bridge</h1>
+      <p class="subtitle">Connettore locale verso Redmine e Distinta:Next (SOLO lettura)</p>
     </header>
 
     <main class="content">
       <form id="config-form" class="card">
+        <div class="section-title">Redmine (redmine.gbm.lan)</div>
         <label class="field">
           <span>URL base Redmine</span>
           <input id="baseUrl" type="url" placeholder="https://redmine.gbm.lan" required />
@@ -25,10 +26,9 @@
           <input
             id="apiKey"
             type="password"
-            placeholder="Incolla la tua API key da Il mio account -> Chiave di accesso API"
+            placeholder="Chiave da Il mio account -> Chiave di accesso API"
             autocomplete="off"
           />
-          <small>Salvata solo in locale nel browser. Lascia vuoto per usare la sessione cookie attiva.</small>
         </label>
 
         <div class="grid-2">
@@ -49,25 +49,44 @@
           </label>
           <label class="field">
             <span>Tracker ID Debito</span>
-            <input id="debtTrackerId" type="text" placeholder="opzionale" />
+            <input id="debtTrackerId" type="text" placeholder="261" />
           </label>
         </div>
 
+        <hr style="border: 0; border-top: 1px solid #1f2b46; margin: 4px 0" />
+
+        <div class="section-title">Distinta:Next (deploy.gbm.lan)</div>
+        <label class="field">
+          <span>URL base Distinta:Next</span>
+          <input id="distintaBaseUrl" type="url" placeholder="https://deploy.gbm.lan" />
+        </label>
+
+        <label class="field">
+          <span>Token API Distinta (Authentication-Token)</span>
+          <input
+            id="distintaToken"
+            type="password"
+            placeholder="DEPLOY_API_TOKEN di deploy.gbm.lan"
+            autocomplete="off"
+          />
+          <small>Salvato solo in locale nel browser (chrome.storage.local).</small>
+        </label>
+
         <div class="actions">
           <button type="submit" class="btn btn-primary">Salva configurazione</button>
-          <button type="button" id="btn-test" class="btn btn-secondary">Test connessione</button>
+          <button type="button" id="btn-test" class="btn btn-secondary">Test Redmine</button>
         </div>
       </form>
 
       <section class="card">
-        <div class="section-title">Verifica recupero dati Redmine</div>
+        <div class="section-title">Verifica recupero dati</div>
         <div class="actions">
           <button type="button" id="btn-sa" class="btn btn-secondary">Prova Richieste SA</button>
           <button type="button" id="btn-debt" class="btn btn-secondary">Prova Debito Tecnico</button>
         </div>
         <div class="inline-row">
-          <input id="singleIssueId" type="text" placeholder="ID ticket es. 313868" />
-          <button type="button" id="btn-single" class="btn btn-secondary">Leggi singolo #</button>
+          <input id="singleSdId" type="text" placeholder="ID Solution Design es. 1322" value="1322" />
+          <button type="button" id="btn-sd" class="btn btn-secondary">Test Distinta SD</button>
         </div>
       </section>
 

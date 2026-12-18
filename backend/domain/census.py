@@ -20,6 +20,7 @@ from core.exceptions import RuleViolation
 from core.models import AdminAuditEvent
 from domain import sessions as session_domain
 from projects.models import LifecyclePhase, Project, ProjectControl, ProjectLink
+from registry.models import ApplicationCI
 
 
 def next_project_code(year: int) -> str:
@@ -129,6 +130,9 @@ def create_project(data: Mapping[str, Any], *, on: dt.date | None = None) -> Pro
                     start_date=data.get("start_date"),
                     golive_planned_date=data.get("golive_planned_date"),
                     end_planned_date=data.get("end_planned_date"),
+                    distinta_sd_id=data.get("distinta_sd_id"),
+                    distinta_sd_url=data.get("distinta_sd_url", ""),
+                    redmine_project_id=data.get("redmine_project_id", ""),
                     status=Project.Status.ATTIVO,
                     lifecycle_phase=LifecyclePhase.ANALISI,
                     catalog_version=catalog_version,
@@ -142,6 +146,7 @@ def create_project(data: Mapping[str, Any], *, on: dt.date | None = None) -> Pro
 
     project.co_architects.set(data.get("co_architects", []))
     project.suppliers.set(data.get("suppliers", []))
+    sync_distinta_cis(project, data.get("distinta_cis"))
     ProjectControl.objects.bulk_create(
         [
             ProjectControl(project=project, definition=d, applicable=applicable, na_reason=reason)
@@ -160,6 +165,27 @@ def create_project(data: Mapping[str, Any], *, on: dt.date | None = None) -> Pro
         {"catalog": catalog_version.code, "controls_na": sum(not a for _, a, _ in controls)},
     )
     return project
+
+def sync_distinta_cis(project: Project, ci_names: Iterable[str] | None) -> None:
+    """Associa al progetto i CI provenienti da Distinta:Next, creandoli in anagrafica se assenti."""
+    if not ci_names:
+        return
+    to_add: list[ApplicationCI] = []
+    for raw in ci_names:
+        name = str(raw or "").strip()
+        if not name:
+            continue
+        code = name[:40]
+        ci = (
+            ApplicationCI.objects.filter(name__iexact=name).first()
+            or ApplicationCI.objects.filter(code__iexact=code).first()
+        )
+        if ci is None:
+            ci = ApplicationCI.objects.create(code=code, name=name[:200], domain_area="Distinta")
+        to_add.append(ci)
+    if to_add:
+        project.applications.add(*to_add)
+
 
 @transaction.atomic
 def set_applicability(project: Project, items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

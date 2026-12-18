@@ -22,6 +22,7 @@ import {
   useRefreshProject,
   useSuppliers,
 } from "../queries";
+import { DistintaSdPicker } from "../DistintaSdPicker";
 import type { ProjectDetail } from "../types";
 import { DefinitionList, SectionCard } from "../ui";
 import {
@@ -113,7 +114,35 @@ export function ProjectWizardPage() {
           className="rounded-xl border border-border bg-card p-6 shadow-subtle md:p-8"
           aria-label={`Passo ${step + 1} di ${STEPS.length}: ${current.label}`}
         >
-          {current.key === "anagrafica" && <StepAnagrafica />}
+          {current.key === "anagrafica" && (
+            <div className="space-y-6">
+              <DistintaSdPicker
+                initialUrl={form.watch("distinta_sd_url")}
+                linkedSd={
+                  form.watch("distinta_sd_id")
+                    ? {
+                        id: form.watch("distinta_sd_id") as number,
+                        name: form.watch("name"),
+                        url: form.watch("distinta_sd_url"),
+                        redmineProjectId: form.watch("redmine_project_id"),
+                      }
+                    : null
+                }
+                onSelect={(sd) => {
+                  form.setValue("name", sd.name, { shouldValidate: true, shouldDirty: true });
+                  form.setValue("distinta_sd_id", sd.id, { shouldDirty: true });
+                  form.setValue("distinta_sd_url", sd.url, { shouldDirty: true });
+                  form.setValue("redmine_project_id", sd.redmineProjectId, { shouldDirty: true });
+                  form.setValue(
+                    "distinta_cis",
+                    sd.configurationItems.map((c) => c.name),
+                    { shouldDirty: true },
+                  );
+                }}
+              />
+              <StepAnagrafica />
+            </div>
+          )}
           {current.key === "organizzazione" && <StepOrganizzazione />}
           {current.key === "pianificazione" && <StepPianificazione />}
           {current.key === "catalogo" && <StepCatalogo />}

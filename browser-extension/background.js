@@ -1,8 +1,11 @@
 /**
- * CTRL Solution · Redmine Bridge — Service Worker (Manifest V3)
+ * CTRL Solution · Intranet Bridge — Service Worker (Manifest V3)
  *
- * Esegue le richieste REST verso Redmine aziendale (es. https://redmine.gbm.lan)
- * usando l'API Key salvata localmente in chrome.storage.local (mai sincronizzata su cloud).
+ * Esegue richieste REST/GraphQL in sola lettura verso:
+ * - Redmine aziendale (https://redmine.gbm.lan, header X-Redmine-API-Key)
+ * - Distinta:Next (https://deploy.gbm.lan, header Authentication-Token)
+ *
+ * Le chiavi API sono salvate solo in chrome.storage.local (mai sincronizzate su cloud).
  */
 
 const DEFAULT_CONFIG = {
@@ -12,10 +15,32 @@ const DEFAULT_CONFIG = {
   saTrackerId: "259",
   debtProject: "gestione-debito-tecnico",
   debtTrackerId: "",
+  distintaBaseUrl: "https://deploy.gbm.lan",
+  distintaToken: "",
 };
 
-function normalizeBaseUrl(url) {
-  return (url || DEFAULT_CONFIG.baseUrl).trim().replace(/\/+$/, "");
+const DISTINTA_SD_QUERY = `
+query GetSD($id: Int!) {
+  solutionDesign(id: $id) {
+    id
+    name
+    redmineProjectId
+    needs {
+      configurationItem {
+        id
+        name
+      }
+    }
+  }
+}
+`;
+
+let cachedSdList = null;
+let cachedSdListAt = 0;
+const SD_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function normalizeBaseUrl(url, fallback) {
+  return (url || fallback).trim().replace(/\/+$/, "");
 }
 
 async function getConfig() {
@@ -28,15 +53,20 @@ async function saveConfig(partial) {
   const next = {
     ...current,
     ...partial,
-    baseUrl: normalizeBaseUrl(partial.baseUrl ?? current.baseUrl),
+    baseUrl: normalizeBaseUrl(partial.baseUrl ?? current.baseUrl, DEFAULT_CONFIG.baseUrl),
+    distintaBaseUrl: normalizeBaseUrl(
+      partial.distintaBaseUrl ?? current.distintaBaseUrl,
+      DEFAULT_CONFIG.distintaBaseUrl
+    ),
   };
   await chrome.storage.local.set({ redmineConfig: next });
+  cachedSdList = null;
   return next;
 }
 
 async function redmineRequest(path, { query = {}, baseUrlOverride, apiKeyOverride } = {}) {
   const cfg = await getConfig();
-  const baseUrl = normalizeBaseUrl(baseUrlOverride || cfg.baseUrl);
+  const baseUrl = normalizeBaseUrl(baseUrlOverride || cfg.baseUrl, DEFAULT_CONFIG.baseUrl);
   const apiKey = (apiKeyOverride !== undefined ? apiKeyOverride : cfg.apiKey || "").trim();
 
   if (!baseUrl) {
@@ -50,9 +80,7 @@ async function redmineRequest(path, { query = {}, baseUrlOverride, apiKeyOverrid
     }
   });
 
-  const headers = {
-    Accept: "application/json",
-  };
+  const headers = { Accept: "application/json" };
   if (apiKey) {
     headers["X-Redmine-API-Key"] = apiKey;
   }
@@ -89,14 +117,146 @@ async function redmineRequest(path, { query = {}, baseUrlOverride, apiKeyOverrid
 
   if (data === null) {
     throw new Error(
-      `Risposta non JSON da Redmine (${url.pathname}). Verifica che le REST API siano abilitate su Redmine e che l'API Key sia valida.`
+      `Risposta non JSON da Redmine (${url.pathname}). Verifica API Key e sessione.`
     );
   }
 
+  return { url: url.toString(), status: response.status, data };
+}
+
+async function distintaFetch(path, { method = "GET", body = null, baseUrlOverride, tokenOverride } = {}) {
+  const cfg = await getConfig();
+  const baseUrl = normalizeBaseUrl(
+    baseUrlOverride || cfg.distintaBaseUrl,
+    DEFAULT_CONFIG.distintaBaseUrl
+  );
+  const token = (tokenOverride !== undefined ? tokenOverride : cfg.distintaToken || "").trim();
+
+  if (!baseUrl) {
+    throw new Error("URL Distinta:Next non configurato.");
+  }
+
+  const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+  const headers = { Accept: "application/json" };
+  if (body !== null) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (token) {
+    headers["Authentication-Token"] = token;
+  }
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+      credentials: token ? "omit" : "include",
+    });
+  } catch (err) {
+    throw new Error(
+      `Errore di rete verso ${baseUrl}: ${err?.message || String(err)}. ` +
+        "Verifica VPN/intranet e certificato HTTPS di deploy.gbm.lan."
+    );
+  }
+
+  const text = await response.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const detail =
+      (data && (data.error || JSON.stringify(data.errors || data).slice(0, 200))) ||
+      text.slice(0, 200) ||
+      response.statusText;
+    throw new Error(`HTTP ${response.status} da Distinta (${path}): ${detail}`);
+  }
+
+  if (data === null) {
+    throw new Error(
+      `Risposta non JSON da Distinta (${path}). Verifica Authentication-Token o sessione attiva.`
+    );
+  }
+
+  return { url, status: response.status, data };
+}
+
+async function getSolutionDesign(sdId, { baseUrlOverride, tokenOverride } = {}) {
+  const idNum = parseInt(String(sdId).trim(), 10);
+  if (!Number.isFinite(idNum) || idNum <= 0) {
+    throw new Error(`ID Solution Design non valido: ${sdId}`);
+  }
+  const cfg = await getConfig();
+  const baseUrl = normalizeBaseUrl(
+    baseUrlOverride || cfg.distintaBaseUrl,
+    DEFAULT_CONFIG.distintaBaseUrl
+  );
+  const res = await distintaFetch("/graphql", {
+    method: "POST",
+    body: { query: DISTINTA_SD_QUERY, variables: { id: idNum } },
+    baseUrlOverride,
+    tokenOverride,
+  });
+
+  if (res.data?.errors?.length) {
+    throw new Error(`Errore GraphQL Distinta: ${JSON.stringify(res.data.errors)}`);
+  }
+  const sd = res.data?.data?.solutionDesign;
+  if (!sd) {
+    throw new Error(`Solution Design #${idNum} non trovato su Distinta:Next.`);
+  }
+  const cis = [];
+  for (const need of sd.needs || []) {
+    const ci = need?.configurationItem;
+    if (ci && ci.name) {
+      cis.push({ id: ci.id, name: String(ci.name).trim() });
+    }
+  }
   return {
-    url: url.toString(),
-    status: response.status,
-    data,
+    ok: true,
+    id: Number(sd.id || idNum),
+    name: String(sd.name || `Solution Design ${idNum}`).trim(),
+    redmineProjectId: sd.redmineProjectId != null ? String(sd.redmineProjectId).trim() : "",
+    url: `${baseUrl}/admin/solution_designs/${idNum}?locale=it`,
+    configurationItems: cis,
+  };
+}
+
+async function searchSolutionDesigns(queryText = "", { limit = 30, forceRefresh = false } = {}) {
+  const now = Date.now();
+  if (forceRefresh || !cachedSdList || now - cachedSdListAt > SD_CACHE_TTL_MS) {
+    const res = await distintaFetch("/api/solution_designs?per_page=15000");
+    let rawList = [];
+    if (Array.isArray(res.data)) {
+      rawList = res.data;
+    } else if (res.data && typeof res.data === "object") {
+      const firstArr = Object.values(res.data).find((v) => Array.isArray(v));
+      rawList = firstArr || [];
+    }
+    cachedSdList = rawList
+      .filter((item) => item && typeof item === "object" && item.id != null)
+      .map((item) => ({
+        id: Number(item.id),
+        name: String(item.name || `ID ${item.id}`).trim(),
+      }));
+    cachedSdListAt = now;
+  }
+
+  const q = String(queryText || "").trim().toLowerCase();
+  const filtered = q
+    ? cachedSdList.filter(
+        (sd) => String(sd.id).includes(q) || sd.name.toLowerCase().includes(q)
+      )
+    : cachedSdList;
+
+  return {
+    ok: true,
+    total_count: filtered.length,
+    items: filtered.slice(0, limit),
   };
 }
 
@@ -108,32 +268,28 @@ async function handleAction(action, payload = {}) {
         installed: true,
         version: chrome.runtime.getManifest().version,
         configured: Boolean(cfg.baseUrl && cfg.apiKey),
+        distintaConfigured: Boolean(cfg.distintaBaseUrl && cfg.distintaToken),
         baseUrl: cfg.baseUrl,
         saProject: cfg.saProject,
         saTrackerId: cfg.saTrackerId,
         debtProject: cfg.debtProject,
         debtTrackerId: cfg.debtTrackerId,
+        distintaBaseUrl: cfg.distintaBaseUrl,
       };
     }
 
-    case "GET_CONFIG": {
+    case "GET_CONFIG":
       return await getConfig();
-    }
 
-    case "SAVE_CONFIG": {
+    case "SAVE_CONFIG":
       return await saveConfig(payload);
-    }
 
     case "TEST_CONNECTION": {
       const res = await redmineRequest("/users/current.json", {
         baseUrlOverride: payload.baseUrl,
         apiKeyOverride: payload.apiKey,
       });
-      return {
-        ok: true,
-        url: res.url,
-        user: res.data.user || res.data,
-      };
+      return { ok: true, url: res.url, user: res.data.user || res.data };
     }
 
     case "FETCH_ISSUES": {
@@ -162,19 +318,27 @@ async function handleAction(action, payload = {}) {
     }
 
     case "FETCH_ISSUE": {
-      if (!payload.issue_id) {
-        throw new Error("Parametro issue_id mancante.");
-      }
+      if (!payload.issue_id) throw new Error("Parametro issue_id mancante.");
       const res = await redmineRequest(`/issues/${encodeURIComponent(payload.issue_id)}.json`, {
         query: { include: payload.include || "relations,journals,attachments" },
         baseUrlOverride: payload.baseUrl,
         apiKeyOverride: payload.apiKey,
       });
-      return {
-        ok: true,
-        url: res.url,
-        issue: res.data.issue || res.data,
-      };
+      return { ok: true, url: res.url, issue: res.data.issue || res.data };
+    }
+
+    case "DISTINTA_GET_SD": {
+      return await getSolutionDesign(payload.sd_id, {
+        baseUrlOverride: payload.distintaBaseUrl,
+        tokenOverride: payload.distintaToken,
+      });
+    }
+
+    case "DISTINTA_SEARCH_SD": {
+      return await searchSolutionDesigns(payload.query || "", {
+        limit: payload.limit || 30,
+        forceRefresh: Boolean(payload.forceRefresh),
+      });
     }
 
     default:
@@ -189,5 +353,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   handleAction(message.action, message.payload)
     .then((result) => sendResponse({ ok: true, result }))
     .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
-  return true; // risposta asincrona
+  return true;
 });

@@ -129,6 +129,7 @@ class ProjectListSerializer(serializers.ModelSerializer):
             "pm", "pm_name", "owner", "owner_name", "catalog_version_code", "legacy_sheet_name",
             "managed_in_app", "golive_planned_date", "next_verification", "last_verification_date",
             "sessions_executed", "archived", "archived_at", "archived_reason",
+            "distinta_sd_id", "distinta_sd_url", "redmine_project_id",
         )  # fmt: skip
 
     def get_owner_name(self, obj) -> str | None:
@@ -279,6 +280,12 @@ class ProjectInputMixin(serializers.Serializer):
     start_date = serializers.DateField(allow_null=True, required=False)
     golive_planned_date = serializers.DateField(allow_null=True, required=False)
     end_planned_date = serializers.DateField(allow_null=True, required=False)
+    distinta_sd_id = serializers.IntegerField(allow_null=True, required=False, min_value=1)
+    distinta_sd_url = serializers.URLField(max_length=500, allow_blank=True, required=False)
+    redmine_project_id = serializers.CharField(max_length=120, allow_blank=True, required=False)
+    distinta_cis = serializers.ListField(
+        child=serializers.CharField(max_length=200), required=False, write_only=True
+    )
     links = ProjectLinkSerializer(many=True, required=False)
 
 
@@ -312,7 +319,8 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
         fields = (
             "name", "description", "demand_id", "type", "change_office", "pm", "sponsor", "owner",
             "co_architects", "suppliers", "applications", "start_date", "golive_planned_date",
-            "end_planned_date", "links", "status",
+            "end_planned_date", "distinta_sd_id", "distinta_sd_url", "redmine_project_id",
+            "distinta_cis", "links", "status",
         )  # fmt: skip
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
@@ -337,6 +345,7 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
         co_architects = validated.pop("co_architects", None)
         suppliers = validated.pop("suppliers", None)
         applications = validated.pop("applications", None)
+        distinta_cis = validated.pop("distinta_cis", None)
         links = validated.pop("links", None)
         new_status = validated.pop("status", None)
         if new_status is not None:
@@ -351,6 +360,8 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
             instance.suppliers.set(suppliers)
         if applications is not None:
             instance.applications.set(applications)
+        if distinta_cis is not None:
+            census.sync_distinta_cis(instance, distinta_cis)
         if links is not None:
             instance.links.all().delete()
             for link in links:
