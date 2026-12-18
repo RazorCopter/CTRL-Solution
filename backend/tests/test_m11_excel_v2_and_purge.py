@@ -94,6 +94,7 @@ def test_import_excel_v2_distinta_e_sottoprogetti(tmp_path, users):
     p1 = Project.objects.get(legacy_sheet_name="BCBS239 RISK")
     p2 = Project.objects.get(legacy_sheet_name="4. BCBS239 Operational Risk")
 
+    assert p1.lifecycle_phase == "ANALISI"
     assert p1.distinta_sd_id == 1308
     assert p2.distinta_sd_id == 1308
     assert p1.subproject_name == "WAVE-1"

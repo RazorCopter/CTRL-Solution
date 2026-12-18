@@ -610,10 +610,10 @@ class ProjectViewSet(OptimisticLockMixin, viewsets.ModelViewSet):
         # raggiungibili per id (dettaglio, azioni) e con ?archived=true (filtro esplicito).
         if self.action == "list" and self.request.query_params.get("archived") is None:
             qs = qs.filter(archived=False)
-        # Le richieste/ticket ancora in fase INTAKE (TKT-AAAA-NNN) vivono in /intake e non
+        # Le richieste/ticket ancora in fase INTAKE (BOZZA, TKT-AAAA-NNN) vivono in /intake e non
         # compaiono nella lista /progetti finché non vengono promossi dal triage (Gate G1).
         if self.action == "list" and self.request.query_params.get("include_intake") != "true":
-            qs = qs.exclude(lifecycle_phase=LifecyclePhase.INTAKE)
+            qs = qs.exclude(lifecycle_phase=LifecyclePhase.INTAKE, status=Project.Status.BOZZA)
         return qs
 
     def get_serializer_class(self):

@@ -43,7 +43,7 @@ from importers.controlli_parser import (
     parse_workbook,
 )
 from imports.models import ImportAnomaly, ImportBatch
-from projects.models import Project, ProjectControl
+from projects.models import LifecyclePhase, Project, ProjectControl
 from registry.models import ChangeOffice, Person, Supplier
 
 User = get_user_model()
@@ -215,6 +215,7 @@ def _apply_sheet(
             code=next_project_code(first_date.year),
             name=sheet.project_name,
             status=Project.Status.ATTIVO,
+            lifecycle_phase=LifecyclePhase.ANALISI,
             catalog_version=catalog,
             legacy_sheet_name=sheet.name,
         )
