@@ -106,6 +106,27 @@ $("btn-test").addEventListener("click", async () => {
   }
 });
 
+$("btn-test-distinta").addEventListener("click", async () => {
+  try {
+    const vals = readFormValues();
+    await ensureHostPermission(vals.distintaBaseUrl);
+    await send("SAVE_CONFIG", vals);
+    showStatus("info", "Connessione a Distinta:Next (SD #1322) in corso...");
+    const res = await send("DISTINTA_GET_SD", {
+      sd_id: "1322",
+      distintaBaseUrl: vals.distintaBaseUrl,
+      distintaToken: vals.distintaToken,
+    });
+    showStatus(
+      "ok",
+      `Distinta OK! SD #${res.id}: "${res.name}" (${res.configurationItems.length} CI).`
+    );
+    showOutput(`Solution Design #${res.id}`, res);
+  } catch (err) {
+    showStatus("err", err.message);
+  }
+});
+
 $("btn-sa").addEventListener("click", async () => {
   try {
     const vals = readFormValues();
