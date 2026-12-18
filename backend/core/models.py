@@ -183,6 +183,7 @@ class UserRedmineSettings(TrackedModel):
     sa_project = models.CharField(max_length=120, blank=True, default="richieste-sa")
     sa_tracker_id = models.CharField(max_length=30, blank=True, default="259")
     debt_project = models.CharField(max_length=120, blank=True, default="gestione-debito-tecnico")
+    debt_tracker_id = models.CharField(max_length=30, blank=True, default="")
     connection_mode = models.CharField(
         max_length=12, choices=ConnectionMode.choices, default=ConnectionMode.AUTO
     )

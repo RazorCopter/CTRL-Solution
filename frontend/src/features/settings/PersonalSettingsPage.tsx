@@ -32,6 +32,7 @@ interface UserRedmineSettings {
   sa_project: string;
   sa_tracker_id: string;
   debt_project: string;
+  debt_tracker_id: string;
   connection_mode: "AUTO" | "BRIDGE" | "DIRECT";
   updated_at: string;
 }
@@ -61,6 +62,7 @@ export function PersonalSettingsPage() {
   const [saProject, setSaProject] = useState("richieste-sa");
   const [saTrackerId, setSaTrackerId] = useState("259");
   const [debtProject, setDebtProject] = useState("gestione-debito-tecnico");
+  const [debtTrackerId, setDebtTrackerId] = useState("");
   const [connectionMode, setConnectionMode] = useState<"AUTO" | "BRIDGE" | "DIRECT">("AUTO");
 
   useEffect(() => {
@@ -69,6 +71,7 @@ export function PersonalSettingsPage() {
     setSaProject(settingsQuery.data.sa_project || "richieste-sa");
     setSaTrackerId(settingsQuery.data.sa_tracker_id || "259");
     setDebtProject(settingsQuery.data.debt_project || "gestione-debito-tecnico");
+    setDebtTrackerId(settingsQuery.data.debt_tracker_id || "");
     setConnectionMode(settingsQuery.data.connection_mode || "AUTO");
   }, [settingsQuery.data]);
 
@@ -237,6 +240,7 @@ export function PersonalSettingsPage() {
                 sa_project: saProject.trim(),
                 sa_tracker_id: saTrackerId.trim(),
                 debt_project: debtProject.trim(),
+                debt_tracker_id: debtTrackerId.trim(),
                 connection_mode: connectionMode,
               });
             }}
@@ -264,7 +268,7 @@ export function PersonalSettingsPage() {
               </Field>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2">
               <Field label="Progetto Richieste SA">
                 <Input
                   value={saProject}
@@ -284,6 +288,13 @@ export function PersonalSettingsPage() {
                   value={debtProject}
                   onChange={(e) => setDebtProject(e.target.value)}
                   placeholder="gestione-debito-tecnico"
+                />
+              </Field>
+              <Field label="Tracker ID Debito Tecnico (opzionale)">
+                <Input
+                  value={debtTrackerId}
+                  onChange={(e) => setDebtTrackerId(e.target.value)}
+                  placeholder="Vuoto = tutti i tracker del progetto"
                 />
               </Field>
             </div>

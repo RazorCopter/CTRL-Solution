@@ -17,6 +17,7 @@ export interface RedmineBridgePing {
   saProject: string;
   saTrackerId: string;
   debtProject: string;
+  debtTrackerId?: string;
 }
 
 export interface RedmineRef {

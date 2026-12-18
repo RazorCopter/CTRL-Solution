@@ -145,6 +145,7 @@ class UserRedmineSettingsSerializer(serializers.Serializer):
     sa_project = serializers.CharField(max_length=120, required=False, allow_blank=True)
     sa_tracker_id = serializers.CharField(max_length=30, required=False, allow_blank=True)
     debt_project = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    debt_tracker_id = serializers.CharField(max_length=30, required=False, allow_blank=True)
     connection_mode = serializers.ChoiceField(
         choices=UserRedmineSettings.ConnectionMode.values, required=False
     )
@@ -159,6 +160,7 @@ def _serialize_redmine_settings(obj: UserRedmineSettings) -> dict:
         "sa_project": obj.sa_project,
         "sa_tracker_id": obj.sa_tracker_id,
         "debt_project": obj.debt_project,
+        "debt_tracker_id": obj.debt_tracker_id,
         "connection_mode": obj.connection_mode,
         "updated_at": obj.updated_at,
     }
@@ -181,7 +183,14 @@ class RedmineSettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        for field in ("base_url", "sa_project", "sa_tracker_id", "debt_project", "connection_mode"):
+        for field in (
+            "base_url",
+            "sa_project",
+            "sa_tracker_id",
+            "debt_project",
+            "debt_tracker_id",
+            "connection_mode",
+        ):
             if field in data:
                 val = data[field]
                 if field == "base_url" and val:

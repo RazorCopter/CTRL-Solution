@@ -11,6 +11,7 @@ const DEFAULT_CONFIG = {
   saProject: "richieste-sa",
   saTrackerId: "259",
   debtProject: "gestione-debito-tecnico",
+  debtTrackerId: "",
 };
 
 function normalizeBaseUrl(url) {
@@ -111,6 +112,7 @@ async function handleAction(action, payload = {}) {
         saProject: cfg.saProject,
         saTrackerId: cfg.saTrackerId,
         debtProject: cfg.debtProject,
+        debtTrackerId: cfg.debtTrackerId,
       };
     }
 

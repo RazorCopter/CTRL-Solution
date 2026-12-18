@@ -31,6 +31,7 @@ import type { Debt } from "./types";
 interface UserRedmineSettings {
   base_url: string;
   debt_project: string;
+  debt_tracker_id?: string;
 }
 
 type SyncBucket = "ALL" | "ONLY_REDMINE" | "MISMATCH" | "MATCHED" | "ONLY_CTRL";
@@ -101,6 +102,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
 
   const baseUrl = (settings.data?.base_url || "https://redmine.gbm.lan").replace(/\/+$/, "");
   const debtProject = settings.data?.debt_project || "gestione-debito-tecnico";
+  const debtTrackerId = (settings.data?.debt_tracker_id || "").trim();
 
   const loadFromRedmine = async () => {
     setLoading(true);
@@ -115,6 +117,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
       }
       const res = await fetchRedmineIssues({
         project_id: debtProject,
+        tracker_id: debtTrackerId || undefined,
         status_id: statusFilter,
         limit: 100,
       });

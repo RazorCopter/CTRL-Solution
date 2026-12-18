@@ -44,6 +44,7 @@ function readFormValues() {
     saProject: $("saProject").value.trim(),
     saTrackerId: $("saTrackerId").value.trim(),
     debtProject: $("debtProject").value.trim(),
+    debtTrackerId: $("debtTrackerId").value.trim(),
   };
 }
 
@@ -66,6 +67,7 @@ async function loadInitialConfig() {
   $("saProject").value = cfg.saProject || "richieste-sa";
   $("saTrackerId").value = cfg.saTrackerId || "259";
   $("debtProject").value = cfg.debtProject || "gestione-debito-tecnico";
+  $("debtTrackerId").value = cfg.debtTrackerId || "";
 }
 
 $("config-form").addEventListener("submit", async (e) => {
@@ -128,6 +130,7 @@ $("btn-debt").addEventListener("click", async () => {
     showStatus("info", `Lettura ticket ${vals.debtProject}...`);
     const res = await send("FETCH_ISSUES", {
       project_id: vals.debtProject,
+      tracker_id: vals.debtTrackerId || undefined,
       status_id: "open",
       limit: 5,
     });
