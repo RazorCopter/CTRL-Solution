@@ -77,7 +77,7 @@ export function PersonalSettingsPage() {
 
   const checkBridge = async () => {
     setBridgeChecking(true);
-    const res = await pingRedmineBridge(700);
+    const res = await pingRedmineBridge(2500);
     setBridgeStatus(res);
     setBridgeChecking(false);
   };

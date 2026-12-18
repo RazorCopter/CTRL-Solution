@@ -63,10 +63,10 @@ export function RedmineIntakeModal({
     setLoading(true);
     setError(null);
     try {
-      const ping = await pingRedmineBridge(700);
+      const ping = await pingRedmineBridge(2500);
       if (!ping?.installed) {
         setError(
-          "Estensione Redmine Bridge non rilevata nel browser. Installala da Impostazioni personali -> Wizard installazione.",
+          "Estensione Redmine Bridge non rilevata su questa scheda. Se l'hai appena installata o ricaricata in Edge/Chrome, premi F5 per ricaricare CTRL Solution; altrimenti installala da Impostazioni personali -> Wizard installazione.",
         );
         return;
       }

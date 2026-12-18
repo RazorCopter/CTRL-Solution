@@ -133,12 +133,19 @@ function sendBridgeRequest<T>(
   });
 }
 
-export async function pingRedmineBridge(timeoutMs = 700): Promise<RedmineBridgePing | null> {
+export async function pingRedmineBridge(timeoutMs = 2500): Promise<RedmineBridgePing | null> {
   try {
     return await sendBridgeRequest<RedmineBridgePing>("PING", {}, timeoutMs);
   } catch {
     return null;
   }
+}
+
+export function isBridgeScriptPresent(): boolean {
+  return (
+    typeof document !== "undefined" &&
+    document.documentElement?.dataset?.ctrlRedmineBridge === "ready"
+  );
 }
 
 export function testRedmineBridgeConnection(): Promise<RedmineTestResult> {

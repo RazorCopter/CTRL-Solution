@@ -29,7 +29,7 @@ export function RedmineBridgeWizard({
 
   const runCheck = async (showIfMissing: boolean) => {
     setChecking(true);
-    const res = await pingRedmineBridge(700);
+    const res = await pingRedmineBridge(2500);
     setPing(res);
     setCheckedOnce(true);
     setChecking(false);
