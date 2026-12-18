@@ -5,7 +5,12 @@ import { Link } from "react-router-dom";
 
 import { Button, Input } from "@/components/Controls";
 import { Modal } from "@/components/Modal";
-import { errorMessage } from "@/features/projects/queries";
+import {
+  errorMessage,
+  useApplicationCIs,
+  useArchitects,
+  useOffices,
+} from "@/features/projects/queries";
 import type { ProjectRow } from "@/features/projects/types";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
@@ -46,6 +51,9 @@ export function RedmineIntakeModal({
     queryKey: ["redmine-settings"],
     queryFn: () => api.get<UserRedmineSettings>("/auth/redmine-settings"),
   });
+  const offices = useOffices();
+  const architects = useArchitects();
+  const cis = useApplicationCIs();
 
   const [issues, setIssues] = useState<RedmineIssue[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -116,12 +124,36 @@ export function RedmineIntakeModal({
         .join("\n");
 
       const demandId = rfc || `RM-${issue.id}`;
+      const matchedOffice = office
+        ? (offices.data ?? []).find(
+            (o) => o.name.trim().toLowerCase() === office.trim().toLowerCase(),
+          )
+        : undefined;
+      const assignedName = (issue.assigned_to?.name || "").trim().toLowerCase();
+      const matchedArchitect = assignedName
+        ? (architects.data ?? []).find((a) => {
+            const full = (a.full_name || "").trim().toLowerCase();
+            const user = (a.username || "").trim().toLowerCase();
+            return full === assignedName || user === assignedName;
+          })
+        : undefined;
+      const matchedCi = ciName
+        ? (cis.data ?? []).find(
+            (c) =>
+              c.code.trim().toLowerCase() === ciName.trim().toLowerCase() ||
+              c.name.trim().toLowerCase() === ciName.trim().toLowerCase(),
+          )
+        : undefined;
+
       const created = await api.post<ProjectRow>("/intake", {
         name: issue.subject.slice(0, 250),
         demand_id: demandId.slice(0, 60),
         intake_requester: (issue.author?.name || "Redmine SA").slice(0, 200),
         intake_priority: mapRedminePriority(issue.priority?.name),
         type: "BUSINESS",
+        change_office: matchedOffice?.id || null,
+        owner: matchedArchitect?.id || null,
+        applications: matchedCi ? [matchedCi.id] : [],
         intake_reason: details,
         golive_planned_date: issue.due_date || null,
       });
