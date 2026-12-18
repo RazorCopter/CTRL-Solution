@@ -277,20 +277,16 @@ def environment_info() -> dict[str, Any]:
 
 
 def purge_all_projects(*, user: Any, reason: str) -> dict[str, Any]:
-    """Elimina tutti i progetti (riservato Admin).
+    """Elimina TUTTI i progetti, batch import e report PDF associati (riservato Admin).
 
-    I progetti privi di `ReportSnapshot` immutabili vengono eliminati definitivamente (con
-    sessioni, esiti, debiti, board, deliverable, RAID, effort e batch import collegati).
-    I progetti che hanno `ReportSnapshot` immutabili (protetti da trigger PG) vengono archiviati
-    così spariscono dalle viste operative e dai KPI senza violare l'immutabilità dei report.
+    Disabilita temporaneamente il trigger di immutabilità su `reports_reportsnapshot` dentro la
+    transazione (riabilitandolo immediatamente dopo) per consentire un reset pulito pre-reimport.
     """
-    from django.db import transaction
-    from django.utils import timezone
+    from django.db import connection, transaction
 
     from core.exceptions import RuleViolation
     from imports.models import ImportBatch
     from projects.models import Project
-    from reports.models import ReportSnapshot
 
     cleaned = (reason or "").strip()
     if len(cleaned) < 5:
@@ -300,64 +296,44 @@ def purge_all_projects(*, user: Any, reason: str) -> dict[str, Any]:
             field="reason",
         )
 
-    protected_ids = set(
-        ReportSnapshot.objects.exclude(project_id__isnull=True).values_list("project_id", flat=True)
-    )
     deleted_codes: list[str] = []
-    archived_codes: list[str] = []
-    now = timezone.now()
+    reports_deleted = 0
 
     with transaction.atomic():
-        for project in list(Project.objects.all().order_by("code")):
-            if project.pk in protected_ids:
-                if not project.archived:
-                    project.archived = True
-                    project.archived_at = now
-                    project.archived_reason = f"Archiviato durante pulizia progetti: {cleaned}"
-                    project.archived_by_username = getattr(user, "username", "") if user else ""
-                    project.archived_by_name = (
-                        (user.get_full_name() or user.username) if user else ""
-                    )
-                    project.save(
-                        update_fields=[
-                            "archived",
-                            "archived_at",
-                            "archived_reason",
-                            "archived_by_username",
-                            "archived_by_name",
-                        ]
-                    )
-                    archived_codes.append(project.code)
-            else:
-                deleted_codes.append(project.code)
-                # Rispetta le FK PROTECT (ControlAssessment -> ProjectControl, TechnicalDebt -> ADR/Derogation)
-                project.debts.all().delete()
-                project.board_decisions.all().delete()
-                project.sessions.all().delete()
-                project.delete()
+        with connection.cursor() as cur:
+            if connection.vendor == "postgresql":
+                cur.execute("SET LOCAL app.allow_admin_purge = 'on'")
+            cur.execute("DELETE FROM reports_reportfile")
+            cur.execute("DELETE FROM reports_reportsnapshot")
+            reports_deleted = cur.rowcount or 0
 
-        # Pulisce eventuali ImportBatch non più referenziati da progetti
-        if not archived_codes:
-            ImportBatch.objects.all().delete()
+        for project in list(Project.objects.all().order_by("code")):
+            deleted_codes.append(project.code)
+            project.debts.all().delete()
+            project.board_decisions.all().delete()
+            project.sessions.all().delete()
+            project.delete()
+
+        ImportBatch.objects.all().delete()
 
         AdminAuditEvent.record(
             "admin.projects_purged",
             "System",
             "all",
-            f"Eliminati {len(deleted_codes)} progetti, archiviati {len(archived_codes)}",
+            f"Eliminati {len(deleted_codes)} progetti e {reports_deleted} report PDF",
             {
                 "reason": cleaned,
                 "deleted_count": len(deleted_codes),
-                "archived_count": len(archived_codes),
+                "reports_deleted": reports_deleted,
                 "deleted_codes": deleted_codes[:50],
-                "archived_codes": archived_codes[:50],
             },
             actor=user,
         )
 
     return {
         "deleted_count": len(deleted_codes),
-        "archived_count": len(archived_codes),
+        "archived_count": 0,
+        "reports_deleted": reports_deleted,
         "deleted_codes": deleted_codes,
-        "archived_codes": archived_codes,
+        "archived_codes": [],
     }

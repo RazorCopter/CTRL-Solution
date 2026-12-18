@@ -111,7 +111,7 @@ def test_admin_purge_all_projects(census_data, today, users):
     admin = users[roles.ADMIN]
     arch = users[roles.SOLUTION_ARCHITECT]
 
-    p_free = census.create_project(census_data(name="Progetto Eliminabile", owner=arch))
+    census.create_project(census_data(name="Progetto Eliminabile", owner=arch))
     p_with_report = census.create_project(census_data(name="Progetto Con Report", owner=arch))
     reports.create_project_snapshot(p_with_report, as_of=today, user=admin)
 
@@ -139,15 +139,13 @@ def test_admin_purge_all_projects(census_data, today, users):
         == 400
     )
 
-    # Admin con conferma esatta -> elimina p_free, archivia p_with_report
+    # Admin con conferma esatta -> elimina TUTTI i progetti (incluso quello con report PDF)
     r = c_admin.post(
         "/api/v1/system/purge-projects",
         {"confirm": "ELIMINA TUTTI I PROGETTI", "reason": "Pulizia per nuovo import Distinta"},
         format="json",
     )
     assert r.status_code == 200
-    assert r.data["deleted_count"] == 1
-    assert r.data["archived_count"] == 1
-    assert not Project.objects.filter(pk=p_free.pk).exists()
-    p_with_report.refresh_from_db()
-    assert p_with_report.archived is True
+    assert r.data["deleted_count"] == 2
+    assert r.data["archived_count"] == 0
+    assert Project.objects.count() == 0
