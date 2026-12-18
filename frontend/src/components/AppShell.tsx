@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/BrandLogo";
+import { RedmineBridgeWizard } from "@/components/RedmineBridgeWizard";
 import { useSession } from "@/features/auth/session";
 import { canAdminister, canGenerateReports, canRunImports } from "@/lib/permissions";
 import { applyTheme, cn, readStoredTheme, type Theme } from "@/lib/utils";
@@ -56,6 +57,7 @@ export function AppShell({ onOpenCommandPalette }: { onOpenCommandPalette: () =>
   const { t } = useTranslation();
   const { session, signOut } = useSession();
   const location = useLocation();
+  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem("ag.sidebar.collapsed") === "true";
@@ -98,7 +100,9 @@ export function AppShell({ onOpenCommandPalette }: { onOpenCommandPalette: () =>
       ? "nav.audit"
       : location.pathname === "/amministrazione"
         ? "nav.admin"
-        : "nav.dashboard");
+        : location.pathname === "/impostazioni"
+          ? "nav.settings"
+          : "nav.dashboard");
 
   /** Voci di navigazione. `compact` mostra le sole icone (rail desktop ridotto). */
   const navItems = (compact: boolean) => (
@@ -303,6 +307,13 @@ export function AppShell({ onOpenCommandPalette }: { onOpenCommandPalette: () =>
                 </DropdownMenu.Label>
                 <DropdownMenu.Separator className="my-1 h-px bg-border" />
                 <DropdownMenu.Item
+                  onSelect={() => navigate("/impostazioni")}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none focus:bg-muted"
+                >
+                  <Settings className="size-4" aria-hidden />
+                  {t("nav.settings")}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
                   onSelect={() => void signOut()}
                   className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 outline-none focus:bg-muted"
                 >
@@ -323,6 +334,7 @@ export function AppShell({ onOpenCommandPalette }: { onOpenCommandPalette: () =>
           </div>
         </main>
       </div>
+      <RedmineBridgeWizard />
     </div>
   );
 }

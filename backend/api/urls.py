@@ -54,6 +54,12 @@ urlpatterns = [
     path("auth/login", auth_views.LoginView.as_view(), name="login"),
     path("auth/logout", auth_views.LogoutView.as_view(), name="logout"),
     path("auth/session", auth_views.SessionView.as_view(), name="session"),
+    path("auth/redmine-settings", auth_views.RedmineSettingsView.as_view(), name="redmine-settings"),
+    path(
+        "auth/redmine-settings/test",
+        auth_views.RedmineSettingsTestView.as_view(),
+        name="redmine-settings-test",
+    ),
     path("admin/users", admin_views.UserRolesView.as_view(), name="admin-users"),
     path("admin/users/<int:pk>", admin_views.UserDetailView.as_view(), name="admin-user-detail"),
     path(

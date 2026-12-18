@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Inbox, Plus } from "lucide-react";
+import { Download, Inbox, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Button, Input, Select, Textarea } from "@/components/Controls";
+import { RedmineIntakeModal } from "./RedmineIntakeModal";
 import { DataTable } from "@/components/DataTable";
 import { Field } from "@/components/Field";
 import { Modal } from "@/components/Modal";
@@ -46,6 +47,7 @@ export function IntakePage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [showNew, setShowNew] = useState(false);
+  const [showRedmine, setShowRedmine] = useState(false);
   const [triaging, setTriaging] = useState<IntakeRow | null>(null);
 
   const queryParams = useMemo(() => {
@@ -152,9 +154,14 @@ export function IntakePage() {
         description="Richieste di ingaggio Solution Architecture in attesa di valutazione e assegnazione (Gate G1)."
         actions={
           canSubmit ? (
-            <Button variant="primary" onClick={() => setShowNew(true)}>
-              <Plus className="size-4" aria-hidden /> Nuova richiesta intake
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={() => setShowRedmine(true)}>
+                <Download className="size-4" aria-hidden /> Importa da Redmine
+              </Button>
+              <Button variant="primary" onClick={() => setShowNew(true)}>
+                <Plus className="size-4" aria-hidden /> Nuova richiesta intake
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -208,6 +215,22 @@ export function IntakePage() {
           onCreated={(code) => {
             setShowNew(false);
             toast({ title: `Richiesta ${code} inserita in coda intake`, tone: "ok" });
+            void refresh();
+          }}
+        />
+      )}
+
+      {showRedmine && (
+        <RedmineIntakeModal
+          existingDemandIds={
+            new Set((intakeQuery.data ?? []).map((r) => r.demand_id).filter(Boolean))
+          }
+          onClose={() => setShowRedmine(false)}
+          onImported={(code, redmineId) => {
+            toast({
+              title: `Ticket Redmine #${redmineId} importato in Intake (${code})`,
+              tone: "ok",
+            });
             void refresh();
           }}
         />

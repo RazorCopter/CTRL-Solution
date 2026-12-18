@@ -162,3 +162,35 @@ class KpiSettings(TrackedModel):
     def get_solo(cls) -> KpiSettings:
         obj, _ = cls.objects.get_or_create(singleton=True)
         return obj
+
+
+class UserRedmineSettings(TrackedModel):
+    """Impostazioni personali di integrazione Redmine (URL, API Key cifrata, progetti/tracker)."""
+
+    class ConnectionMode(models.TextChoices):
+        AUTO = "AUTO", "Automatica (Bridge se presente, altrimenti diretta)"
+        BRIDGE = "BRIDGE", "Estensione Browser (Redmine Bridge)"
+        DIRECT = "DIRECT", "Diretta dal server (Intranet)"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="redmine_settings",
+    )
+    base_url = models.URLField(max_length=300, blank=True, default="https://redmine.gbm.lan")
+    api_key_encrypted = models.TextField(blank=True, default="")
+    api_key_last4 = models.CharField(max_length=8, blank=True, default="")
+    sa_project = models.CharField(max_length=120, blank=True, default="richieste-sa")
+    sa_tracker_id = models.CharField(max_length=30, blank=True, default="259")
+    debt_project = models.CharField(max_length=120, blank=True, default="gestione-debito-tecnico")
+    connection_mode = models.CharField(
+        max_length=12, choices=ConnectionMode.choices, default=ConnectionMode.AUTO
+    )
+    history = HistoricalRecords(excluded_fields=["api_key_encrypted"])
+
+    class Meta:
+        verbose_name = "impostazioni Redmine utente"
+        verbose_name_plural = "impostazioni Redmine utenti"
+
+    def __str__(self) -> str:
+        return f"Redmine settings ({self.user})"

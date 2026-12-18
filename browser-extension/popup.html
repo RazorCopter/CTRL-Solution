@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CTRL Solution · Redmine Bridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="eyebrow">CTRL SOLUTION</div>
+      <h1>Redmine Bridge</h1>
+      <p class="subtitle">Connettore locale verso Redmine aziendale (SOLO lettura)</p>
+    </header>
+
+    <main class="content">
+      <form id="config-form" class="card">
+        <label class="field">
+          <span>URL base Redmine</span>
+          <input id="baseUrl" type="url" placeholder="https://redmine.gbm.lan" required />
+        </label>
+
+        <label class="field">
+          <span>API Key personale (X-Redmine-API-Key)</span>
+          <input
+            id="apiKey"
+            type="password"
+            placeholder="Incolla la tua API key da Il mio account -> Chiave di accesso API"
+            autocomplete="off"
+          />
+          <small>Salvata solo in locale nel browser. Lascia vuoto per usare la sessione cookie attiva.</small>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>Progetto Richieste SA</span>
+            <input id="saProject" type="text" placeholder="richieste-sa" />
+          </label>
+          <label class="field">
+            <span>Tracker ID SA</span>
+            <input id="saTrackerId" type="text" placeholder="259" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Progetto Debito Tecnico</span>
+          <input id="debtProject" type="text" placeholder="gestione-debito-tecnico" />
+        </label>
+
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Salva configurazione</button>
+          <button type="button" id="btn-test" class="btn btn-secondary">Test connessione</button>
+        </div>
+      </form>
+
+      <section class="card">
+        <div class="section-title">Verifica recupero dati Redmine</div>
+        <div class="actions">
+          <button type="button" id="btn-sa" class="btn btn-secondary">Prova Richieste SA</button>
+          <button type="button" id="btn-debt" class="btn btn-secondary">Prova Debito Tecnico</button>
+        </div>
+        <div class="inline-row">
+          <input id="singleIssueId" type="text" placeholder="ID ticket es. 313868" />
+          <button type="button" id="btn-single" class="btn btn-secondary">Leggi singolo #</button>
+        </div>
+      </section>
+
+      <section id="status-box" class="status hidden"></section>
+
+      <section id="output-box" class="card hidden">
+        <div class="output-header">
+          <span id="output-title" class="section-title">Risultato JSON</span>
+          <button type="button" id="btn-copy" class="btn btn-small">Copia JSON</button>
+        </div>
+        <pre id="output-pre"></pre>
+      </section>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

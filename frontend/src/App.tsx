@@ -62,6 +62,11 @@ const AuditPage = lazy(() =>
 const AdminPage = lazy(() =>
   import("@/features/admin/AdminPage").then((m) => ({ default: m.AdminPage })),
 );
+const PersonalSettingsPage = lazy(() =>
+  import("@/features/settings/PersonalSettingsPage").then((m) => ({
+    default: m.PersonalSettingsPage,
+  })),
+);
 
 export default function App() {
   const { status, session } = useSession();
@@ -114,6 +119,7 @@ export default function App() {
             <Route path="/progetti/:projectId/sessioni/:sessionId" element={<SessionPage />} />
             <Route path="/debiti" element={<GovernancePage />} />
             <Route path="/effort" element={<EffortPage />} />
+            <Route path="/impostazioni" element={<PersonalSettingsPage />} />
             <Route
               path="/report"
               element={canGenerateReports(session) ? <ReportsPage /> : <Navigate to="/" replace />}

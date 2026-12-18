@@ -38,7 +38,8 @@
 | M6 Intake, Ciclo di Vita, Gate & Assegnazione | **CHIUSA** | B1 `d7773d6`, B2 `3d034d2`, B3 `268f89a`, B4 `ae4108d` | `docs/HANDOVER_M6.md`. |
 | M7 Deliverable, Debito Esteso & RAID | **CHIUSA** | B1 `98d461d`, B2 `ee8fbf4`, B3 `2a9e125`, B4 `2b021a7`, B5 `3a86681` | `docs/HANDOVER_M7.md`. |
 | M8 Effort & Cruscotti Lifecycle | **CHIUSA** | B1 `af422d9`, B2 `953a706`, B3 `cbc4a39`, B4 `e8a2dfd` | `docs/HANDOVER_M8.md`. |
-| M9 Report PDF v2 & Chiusura Evolutiva | **CHIUSA** | B1 `322a43f`, B2 (questo commit) | `docs/HANDOVER_M9.md`. Evolutiva M6–M9 completata al 100% (15/15). |
+| M9 Report PDF v2 & Chiusura Evolutiva | **CHIUSA** | B1 `322a43f`, B2 `3c4ce3e` | `docs/HANDOVER_M9.md`. Evolutiva M6–M9 completata al 100% (15/15). |
+| M10 Integrazione Redmine & UX | **FATTO** | *(questo commit)* | Estensione Edge/Chrome `browser-extension/` (v0.2.0 con icone CTRL Solution + ZIP scaricabile), micro-wizard all'avvio, pagina `/impostazioni` (`UserRedmineSettings` con API key cifrata), import `Richieste SA` in `/intake`, tab `Quadratura Redmine` in `/debiti`, fix scroll verticale Anagrafiche. |
 
 ## 3.1 Tracker Evolutiva M6–M9 (tutti i blocchi)
 

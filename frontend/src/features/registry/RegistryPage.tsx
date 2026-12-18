@@ -591,7 +591,7 @@ export function RegistryPage() {
         <div
           role="tablist"
           aria-label="Anagrafiche"
-          className="-mx-1 flex max-w-full gap-1 overflow-x-auto border-b border-border px-1"
+          className="-mx-1 flex max-w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-border px-1"
         >
           {TABS.map(({ id, label }) => (
             <button
