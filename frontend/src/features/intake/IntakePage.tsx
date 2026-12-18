@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Download, Inbox, Plus, Trash2 } from "lucide-react";
+import { Inbox, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { Button, Input, Select, Textarea } from "@/components/Controls";
-import { RedmineIntakeModal } from "./RedmineIntakeModal";
+import { RedmineTicketsPanel } from "./RedmineTicketsPanel";
 import { DataTable } from "@/components/DataTable";
 import { Field } from "@/components/Field";
 import { Modal } from "@/components/Modal";
@@ -44,11 +44,13 @@ export function IntakePage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "progetti" ? "progetti" : "redmine";
+
   const [triageFilter, setTriageFilter] = useState<string>("");
   const [priorityFilter, setPriorityFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [showNew, setShowNew] = useState(false);
-  const [showRedmine, setShowRedmine] = useState(false);
   const [triaging, setTriaging] = useState<IntakeRow | null>(null);
   const [deleting, setDeleting] = useState<IntakeRow | null>(null);
 
@@ -166,63 +168,92 @@ export function IntakePage() {
     <section className="space-y-6">
       <PageHeader
         eyebrow="Progetti & Governance"
-        title="Intake & Triage"
-        description="Richieste di ingaggio Solution Architecture in attesa di valutazione e assegnazione (Gate G1)."
+        title="Richieste SA & Intake"
+        description="Focal point unico: consultazione live dei ticket Redmine (master su Redmine) e gestione richieste di nuovi progetti Solution (Gate G1)."
         actions={
-          canSubmit ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" onClick={() => setShowRedmine(true)}>
-                <Download className="size-4" aria-hidden /> Importa da Redmine
-              </Button>
-              <Button variant="primary" onClick={() => setShowNew(true)}>
-                <Plus className="size-4" aria-hidden /> Nuova richiesta intake
-              </Button>
-            </div>
+          activeTab === "progetti" && canSubmit ? (
+            <Button variant="primary" onClick={() => setShowNew(true)}>
+              <Plus className="size-4" aria-hidden /> Nuova richiesta intake
+            </Button>
           ) : undefined
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cerca per codice, nome o demand..."
-          aria-label="Cerca richieste intake"
-          className="w-64"
-        />
-        <Select
-          value={triageFilter}
-          onChange={(e) => setTriageFilter(e.target.value)}
-          aria-label="Filtra stato triage"
-          className="w-44"
-        >
-          <option value="">Tutti gli stati triage</option>
-          <option value="DA_VALUTARE">Da valutare</option>
-          <option value="IN_ATTESA">In attesa</option>
-          <option value="RIFIUTATA">Rifiutata</option>
-        </Select>
-        <Select
-          value={priorityFilter}
-          onChange={(e) => setPriorityFilter(e.target.value)}
-          aria-label="Filtra priorità"
-          className="w-40"
-        >
-          <option value="">Tutte le priorità</option>
-          <option value="ALTA">Alta</option>
-          <option value="MEDIA">Media</option>
-          <option value="BASSA">Bassa</option>
-        </Select>
+      <div
+        role="tablist"
+        aria-label="Sezioni Richieste SA e Intake"
+        className="-mx-1 flex max-w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-border px-1"
+      >
+        {[
+          { id: "redmine", label: "Ticket Redmine (Richieste SA)" },
+          { id: "progetti", label: "Intake Progetti (G1)" },
+        ].map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            type="button"
+            aria-selected={activeTab === t.id}
+            onClick={() =>
+              setSearchParams(t.id === "redmine" ? {} : { tab: "progetti" }, { replace: true })
+            }
+            className={`ease-out-soft -mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm transition-colors duration-fast ${
+              activeTab === t.id
+                ? "border-accent font-medium text-accent"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {intakeQuery.isLoading && <LoadingState rows={6} />}
-      {intakeQuery.isError && <ErrorState title="Impossibile caricare la coda intake" />}
-      {intakeQuery.data && (
-        <DataTable
-          data={intakeQuery.data}
-          columns={columns}
-          emptyLabel="Nessuna richiesta in coda intake."
-        />
+      {activeTab === "redmine" ? (
+        <RedmineTicketsPanel />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <Input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cerca per codice, nome o demand..."
+              aria-label="Cerca richieste intake"
+              className="w-64"
+            />
+            <Select
+              value={triageFilter}
+              onChange={(e) => setTriageFilter(e.target.value)}
+              aria-label="Filtra stato triage"
+              className="w-44"
+            >
+              <option value="">Tutti gli stati triage</option>
+              <option value="DA_VALUTARE">Da valutare</option>
+              <option value="IN_ATTESA">In attesa</option>
+              <option value="RIFIUTATA">Rifiutata</option>
+            </Select>
+            <Select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              aria-label="Filtra priorità"
+              className="w-40"
+            >
+              <option value="">Tutte le priorità</option>
+              <option value="ALTA">Alta</option>
+              <option value="MEDIA">Media</option>
+              <option value="BASSA">Bassa</option>
+            </Select>
+          </div>
+
+          {intakeQuery.isLoading && <LoadingState rows={6} />}
+          {intakeQuery.isError && <ErrorState title="Impossibile caricare la coda intake" />}
+          {intakeQuery.data && (
+            <DataTable
+              data={intakeQuery.data}
+              columns={columns}
+              emptyLabel="Nessuna richiesta in coda intake."
+            />
+          )}
+        </>
       )}
 
       {showNew && (
@@ -231,22 +262,6 @@ export function IntakePage() {
           onCreated={(code) => {
             setShowNew(false);
             toast({ title: `Richiesta ${code} inserita in coda intake`, tone: "ok" });
-            void refresh();
-          }}
-        />
-      )}
-
-      {showRedmine && (
-        <RedmineIntakeModal
-          existingDemandIds={
-            new Set((intakeQuery.data ?? []).map((r) => r.demand_id).filter(Boolean))
-          }
-          onClose={() => setShowRedmine(false)}
-          onImported={(code, redmineId) => {
-            toast({
-              title: `Ticket Redmine #${redmineId} importato in Intake (${code})`,
-              tone: "ok",
-            });
             void refresh();
           }}
         />

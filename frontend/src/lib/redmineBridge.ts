@@ -48,6 +48,18 @@ export interface RedmineIssue {
   updated_on?: string;
   closed_on?: string | null;
   custom_fields?: RedmineCustomField[];
+  relations?: {
+    id: number;
+    issue_id: number;
+    issue_to_id: number;
+    relation_type: string;
+  }[];
+  journals?: {
+    id: number;
+    user?: RedmineRef;
+    notes?: string;
+    created_on?: string;
+  }[];
 }
 
 export interface RedmineIssuesResult {
