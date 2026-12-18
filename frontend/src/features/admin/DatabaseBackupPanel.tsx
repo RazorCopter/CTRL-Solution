@@ -5,12 +5,15 @@ import {
   Loader2,
   RotateCcw,
   ShieldCheck,
+  Trash2,
   TriangleAlert,
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/Controls";
+import { Button, Input } from "@/components/Controls";
+import { Field } from "@/components/Field";
+import { Modal } from "@/components/Modal";
 import { ErrorState, LoadingState } from "@/components/UiState";
 import { errorMessage } from "@/features/projects/queries";
 import { api } from "@/lib/api";
@@ -131,6 +134,33 @@ export function DatabaseBackupPanel() {
   const queryClient = useQueryClient();
   const [verifyResult, setVerifyResult] = useState<VerifyResult | null>(null);
   const [restorePlan, setRestorePlan] = useState<RestorePlan | null>(null);
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const [purgeConfirm, setPurgeConfirm] = useState("");
+  const [purgeReason, setPurgeReason] = useState("");
+  const [purgeResult, setPurgeResult] = useState<{
+    deleted_count: number;
+    archived_count: number;
+  } | null>(null);
+
+  const purgeProjects = useMutation({
+    mutationFn: () =>
+      api.post<{ deleted_count: number; archived_count: number }>("/system/purge-projects", {
+        confirm: purgeConfirm.trim(),
+        reason: purgeReason.trim(),
+      }),
+    onSuccess: async (res) => {
+      setPurgeResult(res);
+      setPurgeOpen(false);
+      setPurgeConfirm("");
+      setPurgeReason("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["system-status"] }),
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+        queryClient.invalidateQueries({ queryKey: ["intake"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+    },
+  });
 
   const status = useQuery({
     queryKey: ["system-status"],
@@ -420,9 +450,23 @@ export function DatabaseBackupPanel() {
       </div>
 
       <div className="rounded-xl border border-danger/30 bg-danger-subtle p-5">
-        <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-danger">
-          <RotateCcw className="size-4 shrink-0" aria-hidden /> Reset ambiente
-        </h3>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-danger">
+            <RotateCcw className="size-4 shrink-0" aria-hidden /> Reset ambiente
+          </h3>
+          <Button variant="danger" onClick={() => setPurgeOpen(true)}>
+            <Trash2 className="size-4" aria-hidden /> Elimina tutti i progetti
+          </Button>
+        </div>
+        {purgeResult && (
+          <p className="mb-2 rounded-lg border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">
+            Operazione completata: <strong>{purgeResult.deleted_count}</strong> progetti eliminati
+            {purgeResult.archived_count > 0
+              ? `, ${purgeResult.archived_count} archiviati perché protetti da report PDF immutabili`
+              : ""}
+            .
+          </p>
+        )}
         {s.environment.allow_test_reset ? (
           <p className="text-sm font-medium text-danger">
             Reset disponibile tramite procedura operativa (non eseguibile da questa pagina):
@@ -438,10 +482,63 @@ export function DatabaseBackupPanel() {
           </pre>
         )}
         <p className="mt-2 text-xs text-muted-foreground">
-          Eseguito dall'operatore sull'host: backup preventivo verificato, dati applicativi
-          resettabili, nessun progetto con report generato (immutabile) viene toccato.
+          Usa <strong>Elimina tutti i progetti</strong> per svuotare i progetti senza report PDF
+          immutabili (quelli con report vengono archiviati). Il reset completo del DB resta eseguito
+          dall&apos;operatore sull&apos;host.
         </p>
       </div>
+
+      {purgeOpen && (
+        <Modal
+          open
+          onOpenChange={(v) => !v && !purgeProjects.isPending && setPurgeOpen(false)}
+          title="Elimina tutti i progetti (azione irreversibile)"
+          description="Tutti i progetti senza report PDF generati verranno eliminati definitivamente dal database."
+        >
+          <div className="space-y-4">
+            <Field label='Digita "ELIMINA TUTTI I PROGETTI" per confermare' required>
+              <Input
+                value={purgeConfirm}
+                onChange={(e) => setPurgeConfirm(e.target.value)}
+                placeholder="ELIMINA TUTTI I PROGETTI"
+              />
+            </Field>
+            <Field label="Motivo (min. 5 caratteri)" required>
+              <Input
+                value={purgeReason}
+                onChange={(e) => setPurgeReason(e.target.value)}
+                placeholder="Es. Re-import completo dal nuovo Excel Distinta"
+              />
+            </Field>
+            {purgeProjects.isError && (
+              <p role="alert" className="text-sm text-danger">
+                {errorMessage(purgeProjects.error)}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                disabled={purgeProjects.isPending}
+                onClick={() => setPurgeOpen(false)}
+              >
+                Annulla
+              </Button>
+              <Button
+                variant="danger"
+                disabled={
+                  purgeProjects.isPending ||
+                  purgeConfirm.trim().toUpperCase() !== "ELIMINA TUTTI I PROGETTI" ||
+                  purgeReason.trim().length < 5
+                }
+                onClick={() => purgeProjects.mutate()}
+              >
+                {purgeProjects.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                Conferma eliminazione
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

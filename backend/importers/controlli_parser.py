@@ -134,6 +134,15 @@ class ParsedSession:
         return tuple(a.outcome for a in self.assessments)
 
 
+@dataclass(frozen=True)
+class TemplateControl:
+    code: str
+    title: str
+    scope: str
+    priority: str
+    offset: int  # 0-based rispetto alla prima riga controllo dello sheet
+
+
 @dataclass
 class ParsedSheet:
     name: str
@@ -146,6 +155,11 @@ class ParsedSheet:
     sessions: list[ParsedSession] = field(default_factory=list)
     discarded: int = 0
     golive_suggestion: dt.date | None = None
+    distinta_sd_id: int | None = None
+    distinta_sd_name: str = ""
+    subproject_name: str = ""
+    control_codes: list[str] = field(default_factory=list)
+    is_v2_layout: bool = False
 
 
 @dataclass
@@ -215,12 +229,26 @@ def to_date(value: Any) -> dt.date | None:
         return value
     text = clean_text(value)
     if text:
-        for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
-            try:
-                return dt.datetime.strptime(text, fmt).date()  # noqa: DTZ007
-            except ValueError:
-                continue
+        # Supporta anche annotazioni dopo la data, es. "01/12/2026 [PRODUZIONE]"
+        head = re.sub(r"\s*\[.*$", "", text).strip()
+        for candidate in (text, head):
+            for fmt in ("%d/%m/%Y", "%Y-%m-%d", "%d/%m/%y"):
+                try:
+                    return dt.datetime.strptime(candidate, fmt).date()  # noqa: DTZ007
+                except ValueError:
+                    continue
     return None
+
+
+def parse_distinta_header(raw: Any) -> tuple[int | None, str]:
+    """'1308 Adeguamento BCBS239: RISK' -> (1308, 'Adeguamento BCBS239: RISK')."""
+    text = clean_text(raw)
+    if not text:
+        return None, ""
+    match = re.match(r"^(\d+)\s+(.+)$", text)
+    if match:
+        return int(match.group(1)), match.group(2).strip()
+    return None, text
 
 
 def _year(value: str | None, default: int) -> int:
@@ -268,9 +296,9 @@ def file_sha256(path: str | Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _sheet_hash(ws) -> str:
+def _sheet_hash(ws, max_row: int = LAST_CONTROL_ROW) -> str:
     rows = []
-    for row in ws.iter_rows(min_row=1, max_row=LAST_CONTROL_ROW, values_only=True):
+    for row in ws.iter_rows(min_row=1, max_row=max_row, values_only=True):
         rows.append([v.isoformat() if isinstance(v, (dt.date, dt.datetime)) else v for v in row])
     return hashlib.sha256(json.dumps(rows, ensure_ascii=False, default=str).encode()).hexdigest()
 
@@ -305,12 +333,53 @@ class _Anomalies:
                 existing.cell = ", ".join([*cells, cell])
 
 
-def _template_check(wb, anomalies: _Anomalies) -> None:
-    """Il template Excel deve coincidere col catalogo seed per scopo e priorità (IMP-17)."""
+def _read_template_controls(wb, anomalies: _Anomalies) -> tuple[list[TemplateControl], bool]:
+    """Legge i controlli dal foglio 'Controlli Template'.
+
+    - Layout v2 (nuovo): A5 == 'Codice controllo', righe 6..N con A=codice, B=testo, C=scopo, D=priorità.
+    - Layout v1 (legacy): righe 6..20 verificate rispetto a SEED_2026_1 (A=testo, B=scopo, C=priorità).
+    """
+    legacy = [
+        TemplateControl(
+            code=item.code,
+            title=item.title,
+            scope=item.scope,
+            priority=item.priority,
+            offset=item.sheet_row - FIRST_CONTROL_ROW,
+        )
+        for item in SEED_2026_1
+    ]
     if "Controlli Template" not in wb.sheetnames:
         anomalies.add("Controlli Template", "IMP-17", "WARNING", "Sheet 'Controlli Template' assente.")
-        return
+        return legacy, False
+
     ws = wb["Controlli Template"]
+    a5 = (clean_text(ws.cell(5, 1).value) or "").casefold()
+    if a5.startswith("codice controllo"):
+        controls: list[TemplateControl] = []
+        row = 6
+        while row <= ws.max_row:
+            code = clean_text(ws.cell(row, 1).value)
+            title = clean_text(ws.cell(row, 2).value)
+            if not code and not title:
+                break
+            scope = SCOPE_LABEL_TO_CODE.get((clean_text(ws.cell(row, 3).value) or "").casefold(), "")
+            priority = (clean_text(ws.cell(row, 4).value) or "").replace(" ", "_").upper()
+            if code:
+                controls.append(
+                    TemplateControl(
+                        code=code.upper(),
+                        title=title or code,
+                        scope=scope,
+                        priority=priority,
+                        offset=len(controls),
+                    )
+                )
+            row += 1
+        if controls:
+            return controls, True
+
+    # Layout v1 legacy: verifica esatta contro SEED_2026_1
     for item in SEED_2026_1:
         row = item.sheet_row
         scope = SCOPE_LABEL_TO_CODE.get((clean_text(ws.cell(row, 2).value) or "").casefold())
@@ -323,6 +392,7 @@ def _template_check(wb, anomalies: _Anomalies) -> None:
                 f"Riga {row}: scopo/priorità del template diversi dal catalogo {item.code}.",
                 cell=f"B{row}:C{row}",
             )
+    return legacy, False
 
 
 def _parse_registry(wb, anomalies: _Anomalies) -> list[ParsedRegistryEntry]:
@@ -518,35 +588,70 @@ def _golive_from_notes(sheet: ParsedSheet, anomalies: _Anomalies) -> None:
 
 
 def _parse_sheet(
-    ws, index: int, as_of: dt.date, anomalies: _Anomalies, template_texts: dict[int, str | None]
+    ws,
+    index: int,
+    as_of: dt.date,
+    anomalies: _Anomalies,
+    template_controls: list[TemplateControl],
+    template_texts: dict[int, str | None],
 ) -> ParsedSheet:
     name = ws.title
+    is_v2 = (clean_text(ws.cell(1, 1).value) or "").casefold().startswith("progetto distinta")
+    header_row = 3 if is_v2 else 1
+    date_row = 4 if is_v2 else 2
+    arch_row = 5 if is_v2 else 3
+    pm_row = 6 if is_v2 else 4
+    office_row = 7 if is_v2 else 5
+    first_ctl_row = 8 if is_v2 else FIRST_CONTROL_ROW
+    last_ctl_row = first_ctl_row + len(template_controls) - 1
+
+    distinta_sd_id: int | None = None
+    distinta_sd_name = ""
+    subproject_name = ""
+    if is_v2:
+        distinta_sd_id, distinta_sd_name = parse_distinta_header(ws.cell(1, 2).value)
+        subproject_name = clean_text(ws.cell(2, 2).value) or ""
+        if distinta_sd_name and subproject_name:
+            project_name = f"{distinta_sd_name} — {subproject_name}"
+        elif distinta_sd_name:
+            project_name = distinta_sd_name
+        else:
+            project_name = project_name_from_sheet(name)
+    else:
+        project_name = project_name_from_sheet(name)
+
     sheet = ParsedSheet(
         name=name,
         index=index,
         number=sheet_number(name),
-        project_name=project_name_from_sheet(name),
-        content_hash=_sheet_hash(ws),
-        header_pm=normalize_person(ws.cell(4, 2).value),
-        header_office=clean_text(ws.cell(5, 2).value),
+        project_name=project_name,
+        content_hash=_sheet_hash(ws, max_row=last_ctl_row),
+        header_pm=normalize_person(ws.cell(pm_row, 2).value),
+        header_office=clean_text(ws.cell(office_row, 2).value),
+        distinta_sd_id=distinta_sd_id,
+        distinta_sd_name=distinta_sd_name,
+        subproject_name=subproject_name,
+        control_codes=[c.code for c in template_controls],
+        is_v2_layout=is_v2,
     )
-    # IMP-17: i testi dei controlli devono essere quelli del template (stesse righe).
-    for item in SEED_2026_1:
-        row = item.sheet_row
+    # IMP-17: verifica scopo/priorità e testo rispetto al template.
+    for item in template_controls:
+        row = first_ctl_row + item.offset
         scope = SCOPE_LABEL_TO_CODE.get((clean_text(ws.cell(row, 2).value) or "").casefold())
         priority = (clean_text(ws.cell(row, 3).value) or "").replace(" ", "_").upper()
         if scope != item.scope or priority != item.priority:
             anomalies.add(
-                name, "IMP-17", "ERROR",
+                name, "IMP-17", "WARNING" if is_v2 else "ERROR",
                 f"Riga {row}: scopo/priorità diversi dal catalogo ({item.code}).",
                 cell=f"B{row}:C{row}",
             )  # fmt: skip
-        if template_texts and clean_text(ws.cell(row, 1).value) != template_texts.get(row):
+        expected_text = template_texts.get(item.offset)
+        if expected_text and clean_text(ws.cell(row, 1).value) != expected_text:
             anomalies.add(
                 name, "IMP-17", "WARNING",
                 f"Riga {row}: testo del controllo diverso dal template ({item.code}).",
                 cell=f"A{row}",
-                proposed_fix="Verificare che il controllo corrisponda al catalogo 2026.1.",
+                proposed_fix="Verificare che il controllo corrisponda al catalogo.",
             )  # fmt: skip
 
     empty_placeholder: list[str] = []
@@ -555,28 +660,30 @@ def _parse_sheet(
     max_col = ws.max_column
     col = FIRST_SESSION_COL
     while col <= max_col:
-        header = (clean_text(ws.cell(1, col).value) or "").casefold()
+        header = (clean_text(ws.cell(header_row, col).value) or "").casefold()
         if header != "esito":
             col += 1
             continue
-        if col + 1 > max_col or not _is_note_header(ws.cell(1, col + 1).value):
+        if col + 1 > max_col or not _is_note_header(ws.cell(header_row, col + 1).value):
             # IMP-16: colonna Esito orfana (senza colonna Note).
-            has_values = any(ws.cell(r, col).value is not None for r in range(6, 21))
+            has_values = any(
+                ws.cell(r, col).value is not None for r in range(first_ctl_row, last_ctl_row + 1)
+            )
             anomalies.add(
                 name, "IMP-16", "WARNING" if has_values else "INFO",
                 "Colonna «Esito» orfana, senza colonna Note: ignorata"
                 + (" (contiene valori!)." if has_values else "."),
-                cell=get_column_letter(col) + "1",
+                cell=f"{get_column_letter(col)}{header_row}",
             )  # fmt: skip
             col += 1
             continue
 
         note_col = col + 1
         letter = get_column_letter(note_col)
-        session_cell = f"{letter}2"
+        session_cell = f"{letter}{date_row}"
         raw_outcomes: list[str | None] = []
         notes: list[str | None] = []
-        for row in range(FIRST_CONTROL_ROW, LAST_CONTROL_ROW + 1):
+        for row in range(first_ctl_row, last_ctl_row + 1):
             value = clean_text(ws.cell(row, col).value)
             outcome = OUTCOME_BY_LABEL.get(value.casefold()) if value else None
             if value and outcome is None:
@@ -589,11 +696,11 @@ def _parse_sheet(
             raw_note = ws.cell(row, note_col).value
             notes.append(str(raw_note).strip() if raw_note not in (None, "") else None)
 
-        date = to_date(ws.cell(2, note_col).value)
-        architect = normalize_person(ws.cell(3, note_col).value)
-        pm_raw = clean_text(ws.cell(4, note_col).value)
+        date = to_date(ws.cell(date_row, note_col).value)
+        architect = normalize_person(ws.cell(arch_row, note_col).value)
+        pm_raw = clean_text(ws.cell(pm_row, note_col).value)
         pm = normalize_person(pm_raw)
-        office = clean_text(ws.cell(5, note_col).value)
+        office = clean_text(ws.cell(office_row, note_col).value)
         n_outcomes = sum(o is not None for o in raw_outcomes)
         is_placeholder = (pm or "").casefold() == PLACEHOLDER_PM or (office or "").casefold() == PLACEHOLDER_OFFICE
 
@@ -637,8 +744,8 @@ def _parse_sheet(
                 office = None
 
         assessments: list[ParsedAssessment] = []
-        for item, outcome, raw_note in zip(SEED_2026_1, raw_outcomes, notes, strict=True):
-            row = item.sheet_row
+        for item, outcome, raw_note in zip(template_controls, raw_outcomes, notes, strict=True):
+            row = first_ctl_row + item.offset
             cell = f"{letter}{row}"
             if outcome is None:
                 if raw_note:
@@ -809,27 +916,30 @@ def parse_workbook(path: str | Path, as_of: dt.date) -> ParsedWorkbook:
         warnings.simplefilter("ignore")  # le convalide dati x14 non sono supportate da openpyxl
         wb = openpyxl.load_workbook(path, data_only=True)
     anomalies = _Anomalies()
-    _template_check(wb, anomalies)
+    template_controls, is_v2_template = _read_template_controls(wb, anomalies)
     registry = _parse_registry(wb, anomalies)
 
     template_texts: dict[int, str | None] = {}
     if "Controlli Template" in wb.sheetnames:
         template = wb["Controlli Template"]
+        title_col = 2 if is_v2_template else 1
         template_texts = {
-            item.sheet_row: clean_text(template.cell(item.sheet_row, 1).value) for item in SEED_2026_1
+            item.offset: clean_text(template.cell(FIRST_CONTROL_ROW + item.offset, title_col).value)
+            for item in template_controls
         }
 
     sheets: list[ParsedSheet] = []
     for index, ws in enumerate(wb.worksheets):
         if ws.title in SKIP_SHEETS:
             continue
-        parsed = _parse_sheet(ws, index, as_of, anomalies, template_texts)
-        # nomi (maiuscole / abbreviazioni) dalle righe 3 e 4 e dall'intestazione B4
-        raw_cells = {"B4": ws.cell(4, 2).value}
+        parsed = _parse_sheet(ws, index, as_of, anomalies, template_controls, template_texts)
+        arch_r = 5 if parsed.is_v2_layout else 3
+        pm_r = 6 if parsed.is_v2_layout else 4
+        raw_cells = {f"B{pm_r}": ws.cell(pm_r, 2).value}
         for session in parsed.sessions:
-            letter = session.note_cell[:-1]
-            raw_cells[f"{letter}3"] = ws.cell(3, session.legacy_column + 1).value
-            raw_cells[f"{letter}4"] = ws.cell(4, session.legacy_column + 1).value
+            letter = re.sub(r"\d+$", "", session.note_cell)
+            raw_cells[f"{letter}{arch_r}"] = ws.cell(arch_r, session.legacy_column + 1).value
+            raw_cells[f"{letter}{pm_r}"] = ws.cell(pm_r, session.legacy_column + 1).value
         _name_anomalies(ws, raw_cells, parsed.name, anomalies)
         sheets.append(parsed)
     sheets.sort(key=lambda s: (s.number, s.index))

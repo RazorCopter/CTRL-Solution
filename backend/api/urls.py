@@ -172,6 +172,11 @@ urlpatterns = [
         system_views.BackupRestorePlanView.as_view(),
         name="system-backup-restore-plan",
     ),
+    path(
+        "system/purge-projects",
+        system_views.PurgeProjectsView.as_view(),
+        name="system-purge-projects",
+    ),
     path("schema", SpectacularAPIView.as_view(), name="schema"),
     path("docs", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
     path("", include(router.urls)),

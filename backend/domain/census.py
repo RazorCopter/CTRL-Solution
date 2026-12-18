@@ -132,6 +132,7 @@ def create_project(data: Mapping[str, Any], *, on: dt.date | None = None) -> Pro
                     end_planned_date=data.get("end_planned_date"),
                     distinta_sd_id=data.get("distinta_sd_id"),
                     distinta_sd_url=data.get("distinta_sd_url", ""),
+                    subproject_name=data.get("subproject_name", ""),
                     redmine_project_id=data.get("redmine_project_id", ""),
                     status=Project.Status.ATTIVO,
                     lifecycle_phase=LifecyclePhase.ANALISI,

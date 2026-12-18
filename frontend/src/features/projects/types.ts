@@ -31,6 +31,7 @@ export interface ProjectRow {
   archived_reason: string;
   distinta_sd_id?: number | null;
   distinta_sd_url?: string;
+  subproject_name?: string;
   redmine_project_id?: string;
 }
 

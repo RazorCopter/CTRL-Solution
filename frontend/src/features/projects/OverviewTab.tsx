@@ -137,6 +137,12 @@ export function OverviewTab({ project: p }: { project: ProjectDetail }) {
                 ),
               ],
               ["Progetto Redmine", p.redmine_project_id || null],
+              ...(p.subproject_name
+                ? [["Sotto-progetto", p.subproject_name] as [string, string]]
+                : []),
+              ...(p.subproject_name
+                ? [["Sotto-progetto", p.subproject_name] as [string, string]]
+                : []),
               ["Catalogo", `Versione ${p.catalog_version_code}`],
               [
                 "Origine",

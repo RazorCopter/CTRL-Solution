@@ -227,6 +227,13 @@ def _apply_sheet(
     project.change_office = office
     project.pm = pm
     project.owner = owner
+    if sheet.distinta_sd_id is not None:
+        project.distinta_sd_id = sheet.distinta_sd_id
+        project.distinta_sd_url = (
+            f"https://deploy.gbm.lan/admin/solution_designs/{sheet.distinta_sd_id}?locale=it"
+        )
+    if sheet.subproject_name:
+        project.subproject_name = sheet.subproject_name
     project.legacy_content_hash = sheet.content_hash
     project.save()
     if info["action"] == "created":
@@ -239,9 +246,15 @@ def _apply_sheet(
     project.co_architects.set([get_or_create_architect(n) for n in sorted(co_architects)])
 
     controls = {}
+    sheet_code_set = set(sheet.control_codes) if sheet.is_v2_layout and sheet.control_codes else None
     for definition in catalog.definitions.select_related("key"):
+        code = definition.key.code
         control, _ = ProjectControl.objects.get_or_create(project=project, definition=definition)
-        controls[definition.key.code] = control
+        if sheet_code_set is not None and code not in sheet_code_set and control.applicable:
+            control.applicable = False
+            control.na_reason = "Non previsto dal template controlli importato."
+            control.save(update_fields=["applicable", "na_reason"])
+        controls[code] = control
 
     existing = {
         s.legacy_column: s
@@ -302,7 +315,9 @@ def _fill_assessments(
 ) -> dict[str, str]:
     current: dict[str, str] = {}
     for item in parsed.assessments:
-        control = controls[item.control_code]
+        control = controls.get(item.control_code)
+        if control is None:
+            continue
         assessment = ControlAssessment.objects.filter(session=session, project_control=control).first()
         if assessment is None:
             assessment = ControlAssessment(session=session, project_control=control)

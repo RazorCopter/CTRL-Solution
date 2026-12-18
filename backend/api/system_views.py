@@ -65,3 +65,22 @@ class BackupRestorePlanView(APIView):
 
     def get(self, request, backup_id: str) -> Response:
         return Response(system_admin.restore_plan(backup_id))
+
+
+class PurgeProjectsView(APIView):
+    """Elimina tutti i progetti (riservato Admin con `backups.manage`, conferma esplicita)."""
+
+    permission_classes = [CanManageBackups]
+
+    def post(self, request) -> Response:
+        confirm = str(request.data.get("confirm") or "").strip().upper()
+        if confirm != "ELIMINA TUTTI I PROGETTI":
+            return Response(
+                {
+                    "detail": 'Digita esattamente "ELIMINA TUTTI I PROGETTI" per confermare.',
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reason = str(request.data.get("reason") or "")
+        result = system_admin.purge_all_projects(user=request.user, reason=reason)
+        return Response(result, status=status.HTTP_200_OK)

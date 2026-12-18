@@ -119,9 +119,10 @@ class Project(TrackedModel):
         max_length=12, choices=TriageStatus.choices, default=TriageStatus.ACCETTATA
     )
     triage_notes = models.TextField(blank=True)
-    # M11: aggancio al Solution Design su Distinta:Next (deploy.gbm.lan)
+    # M11: aggancio al Solution Design su Distinta:Next (deploy.gbm.lan) e sottoprogetto
     distinta_sd_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
     distinta_sd_url = models.URLField(max_length=500, blank=True, default="")
+    subproject_name = models.CharField(max_length=160, blank=True, default="")
     redmine_project_id = models.CharField(max_length=120, blank=True, default="")
     applications = models.ManyToManyField(
         ApplicationCI, blank=True, related_name="projects"
