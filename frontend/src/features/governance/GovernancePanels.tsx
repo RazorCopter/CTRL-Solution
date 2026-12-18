@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, ExternalLink, Eye, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -404,12 +404,112 @@ function NewDebtDialog({
   );
 }
 
+function DebtDetailDialog({ debt, onClose }: { debt: Debt; onClose: () => void }) {
+  const redmineMatch = debt.external_id.trim().match(/^#?(\d+)$/);
+  const redmineUrl = redmineMatch ? `https://redmine.gbm.lan/issues/${redmineMatch[1]}` : null;
+  const label = debt.external_id || debt.control_code || debt.origin_label || "Debito tecnico";
+
+  return (
+    <Modal
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={`Dettaglio debito ${label}`}
+      description={`${debt.project_code} · ${debt.project_name}`}
+      wide
+    >
+      <div className="space-y-4 text-sm">
+        <div className="grid gap-3 rounded-lg border border-border bg-sunken p-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <p className="text-2xs uppercase tracking-wide text-muted-foreground">Stato</p>
+            <div className="mt-1">
+              <StatusBadge status={debt.status} />
+            </div>
+          </div>
+          <div>
+            <p className="text-2xs uppercase tracking-wide text-muted-foreground">
+              {debt.status === "APERTO" ? "Scadenza rientro" : "Chiuso il"}
+            </p>
+            <div className="mt-1">
+              {debt.status === "APERTO" ? (
+                <DueCell due={debt.due_date} days={debt.days_to_due} />
+              ) : (
+                <span className="tabular-nums">{formatDate(debt.closed_at?.slice(0, 10))}</span>
+              )}
+            </div>
+          </div>
+          <div>
+            <p className="text-2xs uppercase tracking-wide text-muted-foreground">Owner</p>
+            <p className="mt-1 font-medium text-foreground">{debt.owner_name || "–"}</p>
+          </div>
+          <div>
+            <p className="text-2xs uppercase tracking-wide text-muted-foreground">Origine</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {debt.origin_kind && <StatusBadge status={debt.origin_kind} />}
+              {debt.control_code && <span className="font-mono text-xs">{debt.control_code}</span>}
+            </div>
+          </div>
+          <div>
+            <p className="text-2xs uppercase tracking-wide text-muted-foreground">Categoria</p>
+            <p className="mt-1 text-foreground">{debt.category || "–"}</p>
+          </div>
+          <div>
+            <p className="text-2xs uppercase tracking-wide text-muted-foreground">Severità</p>
+            <div className="mt-1">
+              {debt.severity ? <StatusBadge status={debt.severity} /> : <span>–</span>}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <p className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Descrizione
+          </p>
+          <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-3 text-foreground">
+            {debt.description || "Nessuna descrizione inserita."}
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <p className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Piano di rientro / Remediation
+          </p>
+          <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-3 text-foreground">
+            {debt.remediation_plan || "Nessun piano di rientro specificato."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          {redmineUrl ? (
+            <a
+              href={redmineUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
+            >
+              Apri ticket su Redmine ({debt.external_id}){" "}
+              <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+          ) : (
+            <span />
+          )}
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Chiudi
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function EditDebtDialog({ debt, onClose }: { debt: Debt; onClose: () => void }) {
   const queryClient = useQueryClient();
   const [owner, setOwner] = useState(debt.owner ?? "");
   const [dueDate, setDueDate] = useState(debt.due_date ?? todayIso());
   const [externalId, setExternalId] = useState(debt.external_id);
   const [description, setDescription] = useState(debt.description);
+  const [category, setCategory] = useState(debt.category ?? "");
+  const [severity, setSeverity] = useState(debt.severity ?? "MEDIA");
+  const [remediationPlan, setRemediationPlan] = useState(debt.remediation_plan ?? "");
   const update = useMutation({
     mutationFn: () =>
       api.patch(`/debts/${debt.id}`, {
@@ -417,6 +517,9 @@ function EditDebtDialog({ debt, onClose }: { debt: Debt; onClose: () => void }) 
         due_date: dueDate,
         external_id: externalId,
         description,
+        category,
+        severity,
+        remediation_plan: remediationPlan,
         expected_version: debt.version,
       }),
     onSuccess: async () => {
@@ -428,19 +531,62 @@ function EditDebtDialog({ debt, onClose }: { debt: Debt; onClose: () => void }) 
     <Modal
       open
       onOpenChange={(v) => !v && !update.isPending && onClose()}
-      title={`Modifica il debito ${debt.external_id || debt.control_code}`}
-      description={`Controllo ${debt.control_code}: owner, scadenza e riferimenti.`}
+      title={`Modifica il debito ${debt.external_id || debt.control_code || debt.origin_label || ""}`}
+      description={
+        debt.control_code
+          ? `Controllo ${debt.control_code}: owner, scadenza e riferimenti.`
+          : "Owner, scadenza, categoria, severità e piano di rientro."
+      }
     >
-      <DebtFields
-        owner={owner}
-        onOwner={setOwner}
-        dueDate={dueDate}
-        onDueDate={setDueDate}
-        externalId={externalId}
-        onExternalId={setExternalId}
-        description={description}
-        onDescription={setDescription}
-      />
+      <div className="space-y-4">
+        <DebtFields
+          owner={owner}
+          onOwner={setOwner}
+          dueDate={dueDate}
+          onDueDate={setDueDate}
+          externalId={externalId}
+          onExternalId={setExternalId}
+          description={description}
+          onDescription={setDescription}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Categoria">
+            <Select
+              className="w-full"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">Non specificata</option>
+              <option value="ARCHITETTURALE">Architetturale</option>
+              <option value="SICUREZZA">Sicurezza</option>
+              <option value="DATI">Dati</option>
+              <option value="INTEGRAZIONE">Integrazione</option>
+              <option value="DOCUMENTALE">Documentale</option>
+              <option value="OPERATIVO">Operativo</option>
+            </Select>
+          </Field>
+          <Field label="Severità">
+            <Select
+              className="w-full"
+              value={severity}
+              onChange={(e) => setSeverity(e.target.value)}
+            >
+              <option value="CRITICA">Critica</option>
+              <option value="ALTA">Alta</option>
+              <option value="MEDIA">Media</option>
+              <option value="BASSA">Bassa</option>
+            </Select>
+          </Field>
+        </div>
+        <Field label="Piano di rientro / Remediation">
+          <Textarea
+            rows={2}
+            className="w-full"
+            value={remediationPlan}
+            onChange={(e) => setRemediationPlan(e.target.value)}
+          />
+        </Field>
+      </div>
       {update.isError && (
         <p role="alert" className="mt-3 text-sm text-danger">
           {errorMessage(update.error)}
@@ -516,6 +662,7 @@ export function DebtsPanel({
   const [status, setStatus] = useState("APERTO");
   const [originKind, setOriginKind] = useState("");
   const [closing, setClosing] = useState<Debt | null>(null);
+  const [viewing, setViewing] = useState<Debt | null>(null);
   const [editing, setEditing] = useState<Debt | null>(null);
   const [deleting, setDeleting] = useState<Debt | null>(null);
   const [creating, setCreating] = useState(false);
@@ -612,15 +759,23 @@ export function DebtsPanel({
                   className={rowClass}
                 >
                   <td className={cn(cellClass, "max-w-[20rem]")}>
-                    <span className="font-mono font-medium">{d.external_id || <Missing />}</span>
-                    {d.description && (
-                      <span
-                        className="mt-0.5 block max-w-[18rem] truncate text-xs text-muted-foreground"
-                        title={d.description}
-                      >
-                        {d.description}
+                    <button
+                      type="button"
+                      onClick={() => setViewing(d)}
+                      className="text-left hover:underline"
+                    >
+                      <span className="font-mono font-medium text-accent">
+                        {d.external_id || <Missing />}
                       </span>
-                    )}
+                      {d.description && (
+                        <span
+                          className="mt-0.5 block max-w-[18rem] truncate text-xs text-muted-foreground"
+                          title={d.description}
+                        >
+                          {d.description}
+                        </span>
+                      )}
+                    </button>
                   </td>
                   {!projectId && (
                     <td className={cellClass}>
@@ -630,7 +785,13 @@ export function DebtsPanel({
                   <td className={cn(cellClass, "font-mono")}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {d.origin_kind && <StatusBadge status={d.origin_kind} />}
-                      <span>{d.control_code ?? d.origin_label ?? "–"}</span>
+                      {d.control_code ? (
+                        <span>{d.control_code}</span>
+                      ) : d.category ? (
+                        <span className="font-sans text-xs text-muted-foreground">
+                          {d.category}
+                        </span>
+                      ) : null}
                     </div>
                   </td>
                   <td className={cn(cellClass, "max-w-[12rem] break-words")}>
@@ -649,42 +810,54 @@ export function DebtsPanel({
                     <StatusBadge status={d.status} />
                   </td>
                   <td className={cn(cellClass, "text-right")}>
-                    {canManage && d.status === "APERTO" && (
-                      <div className="flex justify-end gap-1.5">
-                        {canCensus && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              className="px-2"
-                              onClick={() => setEditing(d)}
-                              aria-label={`Modifica il debito ${d.external_id || d.control_code}`}
-                              title="Modifica"
-                            >
-                              <Pencil className="size-4" aria-hidden />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              className="px-2"
-                              onClick={() => setDeleting(d)}
-                              aria-label={`Elimina il debito ${d.external_id || d.control_code}`}
-                              title="Elimina"
-                            >
-                              <Trash2 className="size-4" aria-hidden />
-                            </Button>
-                          </>
-                        )}
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => setClosing(d)}
-                          aria-label={`Chiudi il debito ${d.external_id || d.control_code}`}
-                        >
-                          <CheckCircle2 className="size-4" aria-hidden /> Chiudi
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="px-2"
+                        onClick={() => setViewing(d)}
+                        aria-label={`Dettaglio del debito ${d.external_id || d.control_code || d.id}`}
+                        title="Dettaglio"
+                      >
+                        <Eye className="size-4" aria-hidden />
+                      </Button>
+                      {canManage && d.status === "APERTO" && (
+                        <>
+                          {canCensus && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                className="px-2"
+                                onClick={() => setEditing(d)}
+                                aria-label={`Modifica il debito ${d.external_id || d.control_code}`}
+                                title="Modifica"
+                              >
+                                <Pencil className="size-4" aria-hidden />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                className="px-2"
+                                onClick={() => setDeleting(d)}
+                                aria-label={`Elimina il debito ${d.external_id || d.control_code}`}
+                                title="Elimina"
+                              >
+                                <Trash2 className="size-4" aria-hidden />
+                              </Button>
+                            </>
+                          )}
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => setClosing(d)}
+                            aria-label={`Chiudi il debito ${d.external_id || d.control_code}`}
+                          >
+                            <CheckCircle2 className="size-4" aria-hidden /> Chiudi
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -692,6 +865,7 @@ export function DebtsPanel({
           </table>
         </TableScroll>
       )}
+      {viewing && <DebtDetailDialog debt={viewing} onClose={() => setViewing(null)} />}
       {closing && <CloseDebtDialog debt={closing} onClose={() => setClosing(null)} />}
       {editing && <EditDebtDialog debt={editing} onClose={() => setEditing(null)} />}
       {deleting && <DeleteDebtDialog debt={deleting} onClose={() => setDeleting(null)} />}

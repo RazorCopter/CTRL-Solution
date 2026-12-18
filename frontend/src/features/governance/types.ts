@@ -8,6 +8,7 @@ export interface Debt {
   control_code: string | null;
   severity?: string;
   category?: string;
+  remediation_plan?: string;
   external_id: string;
   description: string;
   owner: string | null;
@@ -46,6 +47,7 @@ export interface ScheduleRow {
   control_code: string | null;
   severity?: string;
   category?: string;
+  remediation_plan?: string;
   external_id: string;
   owner_name: string | null;
   due_date: string | null;
