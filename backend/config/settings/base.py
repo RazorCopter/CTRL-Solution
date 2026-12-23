@@ -149,7 +149,7 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "ArchGate API",
     "DESCRIPTION": "Controlli di Aderenza Architetturale (Controlli Solution, PIA 02.08).",
-    "VERSION": "0.1.0",
+    "VERSION": "2.2.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
 }

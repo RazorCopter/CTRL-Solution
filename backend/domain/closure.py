@@ -385,17 +385,75 @@ def close_project(
 
 
 @transaction.atomic
-def reopen_project(project: Project, user: Any, *, reason: str) -> Project:
+def reopen_project(
+    project: Project,
+    user: Any,
+    *,
+    reason: str,
+    next_verification_date: dt.date | None = None,
+    on: dt.date | None = None,
+) -> Project:
     """Riapertura di un progetto chiuso, riservata all'Admin (`projects.reopen`, capability
-    riservata). Il progetto torna ATTIVO; la riga di chiusura resta intatta come fatto storico
-    (nessuna sessione annullata viene ripianificata). Richiede un motivo per lo stesso principio
-    delle altre modifiche sensibili (IL-030): si registra sempre in audit."""
+    riservata). Il progetto torna ATTIVO e la fase di ciclo di vita viene ripristinata a quella
+    da cui era stata chiusa (fallback GO_LIVE) con una transizione inversa tracciata. La riga di
+    chiusura resta intatta come fatto storico. Serve una data di prossima verifica (R3, non
+    passata): si pianifica una nuova sessione, altrimenti il progetto attivo sarebbe subito privo
+    di prossima verifica. Richiede un motivo (IL-030): si registra sempre in audit."""
+    on = on or sd.today()
     project = Project.objects.select_for_update().get(pk=project.pk)
     _ensure_state(project, Project.Status.CHIUSO)
-    if len(reason.strip()) < 5:
+    cleaned_reason = reason.strip()
+    if len(cleaned_reason) < 5:
         raise RuleViolation("R5", "Indica il motivo della riapertura (almeno 5 caratteri).", field="reason")
+    if next_verification_date is None:
+        raise RuleViolation(
+            "R3",
+            "Per riaprire il progetto indica la data della prossima verifica (R3).",
+            field="next_verification_date",
+        )
+    if next_verification_date < on:
+        raise RuleViolation(
+            "R3",
+            "La data della prossima verifica non può essere passata (R3).",
+            field="next_verification_date",
+        )
+
+    last_closing = (
+        ProjectPhaseTransition.objects.filter(project=project, to_phase=LifecyclePhase.CHIUSURA)
+        .order_by("-transitioned_at", "-created_at")
+        .first()
+    )
+    restored_phase = last_closing.from_phase if last_closing else ""
+    if not restored_phase or restored_phase == LifecyclePhase.CHIUSURA:
+        restored_phase = LifecyclePhase.GO_LIVE
+    from_phase = project.lifecycle_phase
+
     project.status = Project.Status.ATTIVO
+    project.lifecycle_phase = restored_phase
     project.save()
+    if from_phase != restored_phase:
+        ProjectPhaseTransition.objects.create(
+            project=project,
+            from_phase=from_phase,
+            to_phase=restored_phase,
+            transitioned_by=user,
+            gate_outcome=ProjectPhaseTransition.GateOutcome.NA,
+            notes=f"Riapertura progetto: {cleaned_reason}",
+        )
+    session = sd.plan_session(project, next_verification_date, on=on)
     sd.mark_managed(project)
-    AdminAuditEvent.record("project.reopened", "Project", project.pk, str(project), {"reason": reason.strip()})
+    closure = ProjectClosure.objects.filter(project=project).first()
+    AdminAuditEvent.record(
+        "project.reopened",
+        "Project",
+        project.pk,
+        str(project),
+        {
+            "reason": cleaned_reason,
+            "closure_id": str(closure.pk) if closure else None,
+            "restored_phase": restored_phase,
+            "next_verification_date": next_verification_date.isoformat(),
+            "session_id": str(session.pk),
+        },
+    )
     return project

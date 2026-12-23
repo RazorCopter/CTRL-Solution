@@ -9,10 +9,12 @@ pianificata** (che soddisfa R3 fin dal primo giorno).
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.utils.text import slugify
 
 from assessments.models import Outcome, VerificationSession
 from catalog.models import CatalogVersion, ControlDefinition
@@ -167,25 +169,118 @@ def create_project(data: Mapping[str, Any], *, on: dt.date | None = None) -> Pro
     )
     return project
 
-def sync_distinta_cis(project: Project, ci_names: Iterable[str] | None) -> None:
-    """Associa al progetto i CI provenienti da Distinta:Next, creandoli in anagrafica se assenti."""
-    if not ci_names:
-        return
-    to_add: list[ApplicationCI] = []
-    for raw in ci_names:
-        name = str(raw or "").strip()
+DISTINTA_DOMAIN_AREA = "Distinta"
+_CI_CODE_MAX = 40  # lunghezza di `ApplicationCI.code`
+_CI_NAME_MAX = 200  # lunghezza di `ApplicationCI.name`
+_HASH_LEN = 6
+
+
+def distinta_ci_code(distinta_id: int) -> str:
+    """Codice anagrafico del CI quando Distinta ne fornisce l'identificativo: `DIST-<id>`."""
+    return f"DIST-{distinta_id}"
+
+
+def generated_ci_code(name: str) -> str:
+    """Codice univoco e deterministico per un CI senza id Distinta: `<SLUG>-<hash6>`.
+
+    Lo slug è troncato in modo che il codice stia in 40 caratteri; il suffisso è l'hash del nome
+    **intero** normalizzato, così due nomi lunghi con lo stesso prefisso non collidono (il vecchio
+    schema usava `name[:40]`, che li faceva coincidere).
+    """
+    normalized = " ".join(name.split()).casefold()
+    digest = hashlib.sha1(normalized.encode("utf-8"), usedforsecurity=False).hexdigest()[:_HASH_LEN]
+    slug = slugify(name).upper()[: _CI_CODE_MAX - _HASH_LEN - 1].strip("-") or "CI"
+    return f"{slug}-{digest}"
+
+
+def _parse_distinta_ci(raw: Any) -> tuple[int | None, str]:
+    """Normalizza una voce Distinta: stringa (solo nome, formato storico) o `{id, name}`."""
+    if isinstance(raw, Mapping):
+        name = str(raw.get("name") or "").strip()
+        raw_id = raw.get("id")
+        try:
+            distinta_id = int(raw_id) if raw_id not in (None, "") else None
+        except (TypeError, ValueError):
+            distinta_id = None
+        return (distinta_id if distinta_id and distinta_id > 0 else None), name
+    return None, str(raw or "").strip()
+
+
+def _find_or_create_distinta_ci(distinta_id: int | None, name: str) -> tuple[ApplicationCI, bool]:
+    """Risolve un CI Distinta senza mai riusare un CI solo perché ha lo stesso prefisso di nome.
+
+    Ordine: codice `DIST-<id>` → nome esatto (copre i CI creati con il vecchio schema, il cui
+    codice era `name[:40]`, e quelli censiti a mano) → codice generato dal nome → creazione.
+    """
+    name = name[:_CI_NAME_MAX]
+    if distinta_id is not None:
+        ci = ApplicationCI.objects.filter(code__iexact=distinta_ci_code(distinta_id)).first()
+        if ci is not None:
+            return ci, False
+    ci = (
+        ApplicationCI.objects.filter(name__iexact=name).order_by("-active", "code").first()
+    )
+    if ci is not None:
+        return ci, False
+    code = distinta_ci_code(distinta_id) if distinta_id is not None else generated_ci_code(name)
+    ci = ApplicationCI.objects.filter(code__iexact=code).first()
+    if ci is not None:  # codice derivato dal nome/id: stesso CI anche se rinominato a mano
+        return ci, False
+    return (
+        ApplicationCI.objects.create(code=code, name=name, domain_area=DISTINTA_DOMAIN_AREA),
+        True,
+    )
+
+
+def sync_distinta_cis(
+    project: Project, distinta_cis: Iterable[str | Mapping[str, Any]] | None
+) -> dict[str, Any]:
+    """Associa al progetto i CI provenienti da Distinta:Next, creandoli in anagrafica se assenti.
+
+    Ogni voce è un nome (formato storico) o `{"id": <id Distinta>, "name": <nome>}`. **Non rimuove
+    mai** CI già associati al progetto: quelli presenti in CTRL ma non nell'elenco Distinta sono
+    restituiti in `orphans` perché l'utente decida (avviso in UI).
+
+    Restituisce `{"synced": n, "created": n, "orphans": [{id, code, name, from_distinta}]}`.
+    Con `distinta_cis=None` (sincronizzazione non richiesta) non fa nulla e non calcola orfani.
+    """
+    if distinta_cis is None:
+        return {"synced": 0, "created": 0, "orphans": []}
+    resolved: dict[Any, ApplicationCI] = {}
+    created: list[ApplicationCI] = []
+    for raw in distinta_cis:
+        distinta_id, name = _parse_distinta_ci(raw)
         if not name:
             continue
-        code = name[:40]
-        ci = (
-            ApplicationCI.objects.filter(name__iexact=name).first()
-            or ApplicationCI.objects.filter(code__iexact=code).first()
+        ci, is_new = _find_or_create_distinta_ci(distinta_id, name)
+        resolved[ci.pk] = ci
+        if is_new:
+            created.append(ci)
+    if resolved:
+        project.applications.add(*resolved.values())
+    orphans = [
+        {
+            "id": str(ci.pk),
+            "code": ci.code,
+            "name": ci.name,
+            "from_distinta": ci.domain_area == DISTINTA_DOMAIN_AREA,
+        }
+        for ci in project.applications.exclude(pk__in=resolved.keys()).order_by("code")
+    ]
+    result = {"synced": len(resolved), "created": len(created), "orphans": orphans}
+    if created or orphans:
+        AdminAuditEvent.record(
+            "project.distinta_cis_synced",
+            "Project",
+            project.pk,
+            str(project),
+            {
+                "synced": len(resolved),
+                "created": [ci.code for ci in created],
+                "orphans": [o["code"] for o in orphans],
+            },
         )
-        if ci is None:
-            ci = ApplicationCI.objects.create(code=code, name=name[:200], domain_area="Distinta")
-        to_add.append(ci)
-    if to_add:
-        project.applications.add(*to_add)
+    return result
 
 
 @transaction.atomic

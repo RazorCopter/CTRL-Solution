@@ -15,14 +15,21 @@ import { useToast } from "@/components/Toast";
 import { errorMessage, usePersons } from "@/features/projects/queries";
 import type { ProjectRow } from "@/features/projects/types";
 import { api } from "@/lib/api";
-import { addDaysIso, formatDate, todayIso } from "@/lib/dates";
+import { formatDate } from "@/lib/dates";
+import { getCustomField, pingRedmineBridge, type RedmineIssue } from "@/lib/redmineBridge";
 import {
-  fetchRedmineIssues,
-  getCustomField,
-  normalizeRedmineId,
-  pingRedmineBridge,
-  type RedmineIssue,
-} from "@/lib/redmineBridge";
+  buildRedmineNewIssueUrl,
+  closeNote,
+  computeReconciliation,
+  getRedmineDueDate,
+  importBlockReason,
+  isOnlyCtrlReliable,
+  mapCategory,
+  mapSeverity,
+  planIsEmpty,
+  type MismatchRow,
+} from "@/lib/redmineDebtSync";
+import { fetchAllRedmineIssues, REDMINE_MAX_ISSUES } from "@/lib/redmineIssuesPaging";
 import { useList } from "@/lib/useList";
 import { cn } from "@/lib/utils";
 
@@ -35,50 +42,6 @@ interface UserRedmineSettings {
 }
 
 type SyncBucket = "ALL" | "ONLY_REDMINE" | "MISMATCH" | "MATCHED" | "ONLY_CTRL";
-
-function mapSeverity(issue: RedmineIssue): "CRITICA" | "ALTA" | "MEDIA" | "BASSA" {
-  const idx = (
-    getCustomField(issue, "Indice di Valutazione", "Priorità - Debito tecnico") ||
-    issue.priority?.name ||
-    ""
-  ).toLowerCase();
-  if (idx.includes("critic") || idx.includes("immediat")) return "CRITICA";
-  if (idx.includes("alt") || idx.includes("urg")) return "ALTA";
-  if (idx.includes("bass") || idx.includes("non alta")) return "BASSA";
-  return "MEDIA";
-}
-
-function mapCategory(issue: RedmineIssue): string {
-  const cat = getCustomField(
-    issue,
-    "Categoria Debito",
-    "Categoria e Tipologia Debito",
-  ).toLowerCase();
-  if (cat.includes("doc")) return "DOCUMENTALE";
-  if (cat.includes("sicur") || cat.includes("sec")) return "SICUREZZA";
-  if (cat.includes("dat")) return "DATI";
-  if (cat.includes("integ")) return "INTEGRAZIONE";
-  if (cat.includes("oper") || cat.includes("perf") || cat.includes("resil")) return "OPERATIVO";
-  if (cat.includes("arch")) return "ARCHITETTURALE";
-  return "";
-}
-
-function isRedmineClosed(issue: RedmineIssue): boolean {
-  const s = (issue.status?.name || "").toLowerCase();
-  return (
-    s.includes("chius") || s.includes("closed") || s.includes("risolt") || Boolean(issue.closed_on)
-  );
-}
-
-/** Converte eventuale data italiana dd/mm/yyyy o ISO yyyy-mm-dd in yyyy-mm-dd. */
-function parseRedmineDate(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  const s = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-  return null;
-}
 
 export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
   const qc = useQueryClient();
@@ -94,6 +57,10 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
 
   const [issues, setIssues] = useState<RedmineIssue[] | null>(null);
   const [totalCount, setTotalCount] = useState(0);
+  const [complete, setComplete] = useState(false);
+  const [loadedStatus, setLoadedStatus] = useState("open");
+  const [aligningId, setAligningId] = useState<string | null>(null);
+  const [aligningAll, setAligningAll] = useState(false);
   const [statusFilter, setStatusFilter] = useState("open");
   const [bucket, setBucket] = useState<SyncBucket>("ALL");
   const [search, setSearch] = useState("");
@@ -118,14 +85,15 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
         );
         return;
       }
-      const res = await fetchRedmineIssues({
+      const res = await fetchAllRedmineIssues({
         project_id: debtProject,
         tracker_id: debtTrackerId || undefined,
         status_id: statusFilter,
-        limit: 100,
       });
       setIssues(res.issues);
-      setTotalCount(res.total_count);
+      setTotalCount(res.totalCount);
+      setComplete(res.complete);
+      setLoadedStatus(statusFilter);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Errore durante la lettura da Redmine.");
     } finally {
@@ -141,58 +109,12 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
     return map;
   }, [projects.data]);
 
-  const debtByExtId = useMemo(() => {
-    const map = new Map<string, Debt>();
-    for (const d of debts.data ?? []) {
-      const norm = normalizeRedmineId(d.external_id);
-      if (norm) map.set(norm, d);
-    }
-    return map;
-  }, [debts.data]);
-
-  const reconciliation = useMemo(() => {
-    if (!issues) return null;
-    const seenCtrlIds = new Set<string>();
-    const onlyRedmine: RedmineIssue[] = [];
-    const mismatched: { issue: RedmineIssue; debt: Debt; reasons: string[] }[] = [];
-    const matched: { issue: RedmineIssue; debt: Debt }[] = [];
-
-    for (const issue of issues) {
-      const normId = normalizeRedmineId(issue.id);
-      const ctrlDebt = debtByExtId.get(normId);
-      if (!ctrlDebt) {
-        onlyRedmine.push(issue);
-        continue;
-      }
-      seenCtrlIds.add(ctrlDebt.id);
-      const reasons: string[] = [];
-      const rmClosed = isRedmineClosed(issue);
-      const ctrlClosed = ctrlDebt.status === "CHIUSO";
-      if (rmClosed !== ctrlClosed) {
-        reasons.push(
-          `Stato diverso (Redmine: ${issue.status?.name || "–"} vs CTRL: ${ctrlDebt.status})`,
-        );
-      }
-      const rmDue =
-        parseRedmineDate(getCustomField(issue, "Chiusura prevista Remediation")) ||
-        parseRedmineDate(issue.due_date);
-      if (rmDue && ctrlDebt.due_date && rmDue !== ctrlDebt.due_date) {
-        reasons.push(
-          `Scadenza diversa (Redmine: ${formatDate(rmDue)} vs CTRL: ${formatDate(ctrlDebt.due_date)})`,
-        );
-      }
-      if (reasons.length > 0) {
-        mismatched.push({ issue, debt: ctrlDebt, reasons });
-      } else {
-        matched.push({ issue, debt: ctrlDebt });
-      }
-    }
-
-    const onlyCtrl = (debts.data ?? []).filter(
-      (d) => d.status === "APERTO" && !seenCtrlIds.has(d.id),
-    );
-    return { onlyRedmine, mismatched, matched, onlyCtrl };
-  }, [issues, debtByExtId, debts.data]);
+  const reconciliation = useMemo(
+    () => (issues ? computeReconciliation(issues, debts.data ?? []) : null),
+    [issues, debts.data],
+  );
+  const onlyCtrlReliable = isOnlyCtrlReliable({ complete, statusFilter: loadedStatus });
+  const newIssueUrl = buildRedmineNewIssueUrl(baseUrl, debtProject, debtTrackerId);
 
   const importDebt = useMutation({
     mutationFn: async ({
@@ -204,13 +126,11 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
       projectId: string;
       ownerId: string;
     }) => {
+      // Redmine è il master: la scadenza si preserva così com'è (anche se già passata).
+      const blocked = importBlockReason(issue);
+      if (blocked) throw new Error(blocked);
+      const rmDue = getRedmineDueDate(issue) as string;
       setImportingId(issue.id);
-      const rmDue =
-        parseRedmineDate(getCustomField(issue, "Chiusura prevista Remediation")) ||
-        parseRedmineDate(issue.due_date);
-      const today = todayIso();
-      // R4 vieta di creare debiti già scaduti: se la data Redmine è passata usiamo +30gg e annotiamo in descrizione
-      const safeDue = rmDue && rmDue >= today ? rmDue : addDaysIso(today, 30);
       const remediation = getCustomField(issue, "Remediation");
       const ownerRm = getCustomField(issue, "Owner della Remediation", "Owner del Debito");
       const ppm = getCustomField(issue, "Codice Progetto (PPM)");
@@ -218,7 +138,6 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
         issue.subject,
         ppm ? `PPM: ${ppm}` : "",
         ownerRm ? `Owner Redmine: ${ownerRm}` : "",
-        rmDue && rmDue < today ? `Scadenza originale Redmine: ${formatDate(rmDue)}` : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -232,7 +151,8 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
         severity: mapSeverity(issue),
         description: desc,
         remediation_plan: remediation || "",
-        due_date: safeDue,
+        due_date: rmDue,
+        source: "REDMINE",
       });
     },
     onSuccess: async (_created, vars) => {
@@ -243,6 +163,63 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
     onError: (err) => toast({ title: errorMessage(err), tone: "danger" }),
     onSettled: () => setImportingId(null),
   });
+
+  /** Allinea un debito CTRL alla issue Redmine (master): PATCH con source=REDMINE e/o chiusura. */
+  const alignRow = async ({ issue, debt, plan }: MismatchRow) => {
+    if (Object.keys(plan.patch).length > 0) {
+      await api.patch<Debt>(`/debts/${debt.id}`, {
+        ...plan.patch,
+        source: "REDMINE",
+        expected_version: debt.version,
+      });
+    }
+    if (plan.close) {
+      await api.post(`/debts/${debt.id}/close`, { note: closeNote(issue) });
+    }
+  };
+
+  const refreshDebts = async () => {
+    await qc.invalidateQueries({ queryKey: ["/debts"] });
+    await qc.invalidateQueries({ queryKey: ["debts"] });
+  };
+
+  const alignOne = async (row: MismatchRow) => {
+    setAligningId(row.debt.id);
+    try {
+      await alignRow(row);
+      toast({ title: `Debito #${row.issue.id} allineato a Redmine`, tone: "ok" });
+    } catch (err) {
+      toast({ title: errorMessage(err), tone: "danger" });
+    } finally {
+      await refreshDebts();
+      setAligningId(null);
+    }
+  };
+
+  const alignAll = async (rows: MismatchRow[]) => {
+    const todo = rows.filter((r) => !planIsEmpty(r.plan));
+    if (todo.length === 0) return;
+    setAligningAll(true);
+    let ok = 0;
+    const failed: string[] = [];
+    for (const row of todo) {
+      try {
+        await alignRow(row);
+        ok += 1;
+      } catch (err) {
+        failed.push(`#${row.issue.id}: ${errorMessage(err)}`);
+      }
+    }
+    await refreshDebts();
+    setAligningAll(false);
+    toast({
+      title:
+        failed.length === 0
+          ? `Allineati ${ok} debiti a Redmine`
+          : `Allineati ${ok} su ${todo.length}. Errori: ${failed.join(" · ")}`,
+      tone: failed.length === 0 ? "ok" : "danger",
+    });
+  };
 
   const q = search.trim().toLowerCase();
   const matchSearchIssue = (issue: RedmineIssue) => {
@@ -308,7 +285,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                 [
                   "ONLY_CTRL",
                   "Solo in CTRL (aperti)",
-                  reconciliation.onlyCtrl.length,
+                  onlyCtrlReliable ? String(reconciliation.onlyCtrl.length) : "n/d",
                   "text-muted-foreground",
                 ],
               ] as const
@@ -343,6 +320,24 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
             </span>
           </div>
 
+          {!complete && (
+            <div
+              role="alert"
+              className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm text-foreground"
+            >
+              <AlertTriangle className="mr-1.5 inline size-4 text-warn" aria-hidden />
+              Caricamento incompleto: letti {issues?.length ?? 0} ticket su {totalCount} (tetto di
+              sicurezza {REDMINE_MAX_ISSUES}). Il confronto è parziale: il bucket «Solo in CTRL» non
+              viene mostrato.
+            </div>
+          )}
+          {complete && loadedStatus !== "*" && (
+            <p className="text-xs text-muted-foreground">
+              Il bucket «Solo in CTRL» è calcolato solo con «Tutti gli stati»: con il filtro attuale
+              un debito il cui ticket è chiuso su Redmine risulterebbe erroneamente assente.
+            </p>
+          )}
+
           {(bucket === "ALL" || bucket === "ONLY_REDMINE") && (
             <div className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -372,10 +367,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                         const autoProj = ppm ? projectByPpm.get(ppm.toLowerCase()) : undefined;
                         const selectedProjectId =
                           autoProj?.id || manualProjectByIssue[issue.id] || "";
-                        const rmDue =
-                          parseRedmineDate(
-                            getCustomField(issue, "Chiusura prevista Remediation"),
-                          ) || parseRedmineDate(issue.due_date);
+                        const rmDue = getRedmineDueDate(issue);
                         const cat = getCustomField(issue, "Categoria Debito");
                         const owner = getCustomField(
                           issue,
@@ -464,9 +456,18 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                                   ))}
                                 </Select>
                               )}
-                              <p className="text-2xs tabular-nums text-muted-foreground">
-                                {rmDue ? formatDate(rmDue) : "Senza scadenza"}
-                              </p>
+                              {rmDue ? (
+                                <p className="text-2xs tabular-nums text-muted-foreground">
+                                  {formatDate(rmDue)}
+                                </p>
+                              ) : (
+                                <p
+                                  className="text-2xs text-danger"
+                                  title={importBlockReason(issue) ?? ""}
+                                >
+                                  Senza scadenza su Redmine: import bloccato
+                                </p>
+                              )}
                             </td>
                             <td className="whitespace-nowrap px-3 py-2 text-right">
                               {canManage ? (
@@ -475,6 +476,7 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                                   disabled={
                                     !selectedProjectId ||
                                     !selectedOwnerId ||
+                                    !rmDue ||
                                     importingId === issue.id
                                   }
                                   onClick={() =>
@@ -508,9 +510,29 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
 
           {(bucket === "ALL" || bucket === "MISMATCH") && reconciliation.mismatched.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-danger">
-                Disallineati ({reconciliation.mismatched.length})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-danger">
+                  Disallineati ({reconciliation.mismatched.length})
+                </h3>
+                {canManage && (
+                  <Button
+                    variant="primary"
+                    disabled={
+                      aligningAll ||
+                      aligningId !== null ||
+                      reconciliation.mismatched.every((r) => planIsEmpty(r.plan))
+                    }
+                    onClick={() => void alignAll(reconciliation.mismatched)}
+                  >
+                    {aligningAll ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                    ) : (
+                      <RefreshCw className="size-3.5" aria-hidden />
+                    )}
+                    Allinea tutti da Redmine
+                  </Button>
+                )}
+              </div>
               <div className="overflow-auto rounded-xl border border-danger/30 bg-card">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-sunken text-2xs uppercase tracking-wide text-muted-foreground">
@@ -519,38 +541,69 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
                       <th className="px-3 py-2">Progetto CTRL</th>
                       <th className="px-3 py-2">Oggetto</th>
                       <th className="px-3 py-2">Disallineamento</th>
+                      <th className="px-3 py-2 text-right">Azione</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {reconciliation.mismatched.map(({ issue, debt, reasons }) => (
-                      <tr key={issue.id} className="hover:bg-elevated">
-                        <td className="px-3 py-2 font-mono">
-                          <a
-                            href={`${baseUrl}/issues/${issue.id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-accent hover:underline"
-                          >
-                            #{issue.id} <ExternalLink className="size-3" aria-hidden />
-                          </a>
-                        </td>
-                        <td className="px-3 py-2">
-                          <Link
-                            to={`/progetti/${debt.project}`}
-                            className="font-mono text-accent hover:underline"
-                          >
-                            {debt.project_code}
-                          </Link>
-                        </td>
-                        <td className="px-3 py-2">{issue.subject}</td>
-                        <td className="px-3 py-2 text-danger">
-                          <span className="inline-flex items-center gap-1">
-                            <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
-                            {reasons.join(" · ")}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                    {reconciliation.mismatched.map((row) => {
+                      const { issue, debt, reasons, plan } = row;
+                      return (
+                        <tr key={issue.id} className="hover:bg-elevated">
+                          <td className="px-3 py-2 font-mono">
+                            <a
+                              href={`${baseUrl}/issues/${issue.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-accent hover:underline"
+                            >
+                              #{issue.id} <ExternalLink className="size-3" aria-hidden />
+                            </a>
+                          </td>
+                          <td className="px-3 py-2">
+                            <Link
+                              to={`/progetti/${debt.project}`}
+                              className="font-mono text-accent hover:underline"
+                            >
+                              {debt.project_code}
+                            </Link>
+                          </td>
+                          <td className="px-3 py-2">{issue.subject}</td>
+                          <td className="px-3 py-2 text-danger">
+                            <span className="inline-flex items-center gap-1">
+                              <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                              {reasons.join(" · ")}
+                            </span>
+                            {plan.reopenBlocked && (
+                              <p className="mt-1 text-2xs text-warn">
+                                Ticket riaperto su Redmine ma debito chiuso in CTRL: non viene
+                                riaperto automaticamente. Valuta se registrare un nuovo debito.
+                              </p>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right">
+                            {canManage && !planIsEmpty(plan) ? (
+                              <Button
+                                variant="secondary"
+                                disabled={aligningAll || aligningId !== null}
+                                onClick={() => void alignOne(row)}
+                                aria-label={`Allinea da Redmine il ticket #${issue.id}`}
+                              >
+                                {aligningId === debt.id ? (
+                                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                                ) : (
+                                  <RefreshCw className="size-3.5" aria-hidden />
+                                )}
+                                Allinea da Redmine
+                              </Button>
+                            ) : (
+                              <span className="text-2xs text-muted-foreground">
+                                {canManage ? "Nessuna azione automatica" : "Sola lettura"}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -591,42 +644,58 @@ export function RedmineDebtSyncPanel({ canManage }: { canManage: boolean }) {
             </div>
           )}
 
-          {(bucket === "ALL" || bucket === "ONLY_CTRL") && reconciliation.onlyCtrl.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Solo in CTRL Solution · Aperti ({reconciliation.onlyCtrl.length})
-              </h3>
-              <div className="overflow-auto rounded-xl border border-border bg-card">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-sunken text-2xs uppercase tracking-wide text-muted-foreground">
-                    <tr>
-                      <th className="px-3 py-2">ID esterno</th>
-                      <th className="px-3 py-2">Progetto</th>
-                      <th className="px-3 py-2">Descrizione</th>
-                      <th className="px-3 py-2">Scadenza</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {reconciliation.onlyCtrl.map((d) => (
-                      <tr key={d.id} className="hover:bg-elevated">
-                        <td className="px-3 py-2 font-mono">{d.external_id || "–"}</td>
-                        <td className="px-3 py-2">
-                          <Link
-                            to={`/progetti/${d.project}`}
-                            className="font-mono text-accent hover:underline"
-                          >
-                            {d.project_code}
-                          </Link>
-                        </td>
-                        <td className="px-3 py-2">{d.description || d.control_code || "–"}</td>
-                        <td className="px-3 py-2 tabular-nums">{formatDate(d.due_date)}</td>
+          {(bucket === "ALL" || bucket === "ONLY_CTRL") &&
+            onlyCtrlReliable &&
+            reconciliation.onlyCtrl.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Solo in CTRL Solution · Aperti ({reconciliation.onlyCtrl.length})
+                </h3>
+                <div className="overflow-auto rounded-xl border border-border bg-card">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-sunken text-2xs uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2">ID esterno</th>
+                        <th className="px-3 py-2">Progetto</th>
+                        <th className="px-3 py-2">Descrizione</th>
+                        <th className="px-3 py-2">Scadenza</th>
+                        <th className="px-3 py-2">Azione suggerita</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {reconciliation.onlyCtrl.map((d) => (
+                        <tr key={d.id} className="hover:bg-elevated">
+                          <td className="px-3 py-2 font-mono">{d.external_id || "–"}</td>
+                          <td className="px-3 py-2">
+                            <Link
+                              to={`/progetti/${d.project}`}
+                              className="font-mono text-accent hover:underline"
+                            >
+                              {d.project_code}
+                            </Link>
+                          </td>
+                          <td className="px-3 py-2">{d.description || d.control_code || "–"}</td>
+                          <td className="px-3 py-2 tabular-nums">{formatDate(d.due_date)}</td>
+                          <td className="px-3 py-2">
+                            <p className="text-muted-foreground">
+                              Debito non presente su Redmine — crearlo su Redmine
+                            </p>
+                            <a
+                              href={newIssueUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-accent hover:underline"
+                            >
+                              Nuova issue su Redmine <ExternalLink className="size-3" aria-hidden />
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            )}
         </>
       )}
     </div>

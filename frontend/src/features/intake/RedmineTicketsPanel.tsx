@@ -9,11 +9,11 @@ import { api } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import {
   fetchRedmineIssue,
-  fetchRedmineIssues,
   getCustomField,
   pingRedmineBridge,
   type RedmineIssue,
 } from "@/lib/redmineBridge";
+import { fetchAllRedmineIssues, REDMINE_MAX_ISSUES } from "@/lib/redmineIssuesPaging";
 
 interface UserRedmineSettings {
   base_url: string;
@@ -29,6 +29,7 @@ export function RedmineTicketsPanel() {
 
   const [issues, setIssues] = useState<RedmineIssue[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [complete, setComplete] = useState(true);
   const [statusFilter, setStatusFilter] = useState("open");
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -51,14 +52,17 @@ export function RedmineTicketsPanel() {
         );
         return;
       }
-      const res = await fetchRedmineIssues({
+      const res = await fetchAllRedmineIssues({
         project_id: saProject,
         tracker_id: saTrackerId || undefined,
         status_id: nextStatus,
-        limit: 100,
       });
-      setIssues(res.issues);
-      setTotalCount(res.total_count);
+      // La paginazione usa un ordinamento stabile per id: qui si ripristina "aggiornati di recente".
+      setIssues(
+        [...res.issues].sort((a, b) => (b.updated_on ?? "").localeCompare(a.updated_on ?? "")),
+      );
+      setTotalCount(res.totalCount);
+      setComplete(res.complete);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Errore durante la lettura da Redmine.");
     } finally {
@@ -204,6 +208,16 @@ export function RedmineTicketsPanel() {
           className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger"
         >
           {error}
+        </div>
+      )}
+
+      {!loading && !complete && (
+        <div
+          role="alert"
+          className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm text-foreground"
+        >
+          Elenco parziale: mostrati {issues.length} ticket su {totalCount} (tetto di sicurezza{" "}
+          {REDMINE_MAX_ISSUES}). Restringi i filtri su Redmine per vedere i restanti.
         </div>
       )}
 

@@ -204,9 +204,12 @@ test.describe("riapertura di un progetto chiuso (v1.2)", () => {
     await expect(page.getByText("Indica il motivo della riapertura")).toBeVisible();
     await expect(page.getByRole("button", { name: "Confermo la riapertura" })).toBeDisabled();
     await page.getByLabel("Motivo della riapertura").fill("Richiesta del PM: correggere i dati");
+    // M12 T4: la riapertura richiede la data della prossima verifica (precompilata a +30 giorni)
+    await expect(page.getByTestId("reopen-next-date")).not.toHaveValue("");
     await page.getByRole("button", { name: "Confermo la riapertura" }).click();
     await expect(page.getByTestId("closure-result")).toHaveCount(0);
     await page.getByRole("tab", { name: "Sessioni" }).click();
-    await expect(page.getByRole("button", { name: "Pianifica", exact: true })).toBeVisible();
+    // ...e pianifica subito la nuova sessione (R3): niente form di pianificazione, sessione 2 aperta
+    await expect(page.getByTestId("session-2")).toHaveAttribute("data-status", "PIANIFICATA");
   });
 });

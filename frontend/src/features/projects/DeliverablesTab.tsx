@@ -95,6 +95,7 @@ export function DeliverablesTab({ project }: { project: ProjectDetail }) {
           rows={adrs.data}
           loading={adrs.isLoading}
           canManage={canManage}
+          canDecide={canApprove}
           onOpenDebt={(adr) => setDebtTarget({ origin: "ADR", adr })}
           onChanged={(msg) => {
             toast({ title: msg, tone: "ok" });
@@ -309,6 +310,7 @@ function AdrsPanel({
   rows,
   loading,
   canManage,
+  canDecide,
   onOpenDebt,
   onChanged,
 }: {
@@ -316,6 +318,8 @@ function AdrsPanel({
   rows: AdrRow[] | undefined;
   loading: boolean;
   canManage: boolean;
+  /** Solo chi approva i deliverable può accettare/respingere una ADR (M12 · Task 3). */
+  canDecide: boolean;
   onOpenDebt: (adr: AdrRow) => void;
   onChanged: (msg: string) => void;
 }) {
@@ -374,8 +378,8 @@ function AdrsPanel({
             <Field label="Stato">
               <Select value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="PROPOSTA">Proposta</option>
-                <option value="ACCETTATA">Accettata</option>
-                <option value="RESPINTA">Respinta</option>
+                {canDecide && <option value="ACCETTATA">Accettata</option>}
+                {canDecide && <option value="RESPINTA">Respinta</option>}
                 <option value="SUPERATA">Superata</option>
               </Select>
             </Field>

@@ -32,6 +32,21 @@ from projects.models import Project
 R4_OUTCOMES = frozenset({Outcome.NON_CONFORME})
 BLOCCANTE = ControlDefinition.Priority.BLOCCANTE
 
+# Sorgente della scrittura sul debito (M12 · Task 5c). Redmine è il master del dato dei debiti
+# tecnici: con `REDMINE` e un `external_id` valorizzato la data di scadenza viene preservata
+# anche se già passata (il debito risulta scaduto), restando obbligatoria la sua presenza.
+SOURCE_CTRL = "CTRL"
+SOURCE_REDMINE = "REDMINE"
+DEBT_SOURCES = frozenset({SOURCE_CTRL, SOURCE_REDMINE})
+
+
+def _check_source(source: str) -> str:
+    if source not in DEBT_SOURCES:
+        raise RuleViolation(
+            "R4", f"Sorgente non valida: {source} (ammesse: CTRL, REDMINE).", field="source"
+        )
+    return source
+
 
 @dataclass(frozen=True)
 class R4Gap:
@@ -113,16 +128,25 @@ def create_debt(
     category: str = "",
     severity: str = TechnicalDebt.Severity.MEDIA,
     remediation_plan: str = "",
+    source: str = SOURCE_CTRL,
     on: dt.date | None = None,
 ) -> TechnicalDebt:
-    """Registra un debito tecnico (R4/R14): da Controllo, ADR, Deroga o apertura Manuale."""
+    """Registra un debito tecnico (R4/R14): da Controllo, ADR, Deroga o apertura Manuale.
+
+    `source="REDMINE"` (con `external_id`): la scadenza proviene da Redmine (master) e non viene
+    sottoposta al controllo «non passata»; la presenza resta obbligatoria.
+    """
     from domain import sessions as sd
 
     on = on or _today()
+    _check_source(source)
+    from_redmine = source == SOURCE_REDMINE and bool((external_id or "").strip())
     _require_writable(project)
     if owner is None:
         raise RuleViolation("R4", "L'owner del debito è obbligatorio (R4).", field="owner")
-    if due_date is None or due_date < on:
+    if due_date is None:
+        raise RuleViolation("R4", "La scadenza del debito è obbligatoria (R4).", field="due_date")
+    if due_date < on and not from_redmine:
         raise RuleViolation(
             "R4", "La scadenza del debito è obbligatoria e non può essere passata (R4).", field="due_date"
         )
@@ -232,35 +256,61 @@ def create_debt(
             "owner": str(owner),
             "origin_kind": debt.origin_kind,
             "control": control_key.code if control_key else None,
+            "source": source,
         },
     )
     return debt
 
 
+_UPDATABLE_DEBT_FIELDS = (
+    "external_id",
+    "description",
+    "owner",
+    "due_date",
+    "category",
+    "severity",
+    "remediation_plan",
+)
+
+
 @transaction.atomic
 def update_debt(
-    debt: TechnicalDebt, changes: dict[str, Any], *, on: dt.date | None = None
+    debt: TechnicalDebt,
+    changes: dict[str, Any],
+    *,
+    source: str = SOURCE_CTRL,
+    on: dt.date | None = None,
 ) -> TechnicalDebt:
+    """Aggiorna un debito aperto.
+
+    `source="REDMINE"` (con `external_id` valorizzato sul debito, esistente o in `changes`): la
+    scadenza è allineata al master Redmine e può essere passata; viene emesso l'audit
+    `debt.synced_from_redmine` con i campi realmente cambiati (prima/dopo).
+    """
     from domain import sessions as sd
 
     on = on or _today()
+    _check_source(source)
     _require_writable(debt.project)
     if debt.status == TechnicalDebt.Status.CHIUSO:
         raise RuleViolation("R4", "Il debito è chiuso.")
-    if "due_date" in changes and (changes["due_date"] is None or changes["due_date"] < on):
-        raise RuleViolation("R4", "La scadenza non può essere vuota o passata (R4).", field="due_date")
+    effective_external_id = str(changes.get("external_id", debt.external_id) or "").strip()
+    from_redmine = source == SOURCE_REDMINE and bool(effective_external_id)
+    if "due_date" in changes:
+        new_due = changes["due_date"]
+        if new_due is None:
+            raise RuleViolation("R4", "La scadenza non può essere vuota (R4).", field="due_date")
+        if new_due < on and not from_redmine:
+            raise RuleViolation("R4", "La scadenza non può essere vuota o passata (R4).", field="due_date")
     if "owner" in changes and changes["owner"] is None:
         raise RuleViolation("R4", "L'owner del debito è obbligatorio (R4).", field="owner")
-    for name in (
-        "external_id",
-        "description",
-        "owner",
-        "due_date",
-        "category",
-        "severity",
-        "remediation_plan",
-    ):
+    before: dict[str, str] = {}
+    after: dict[str, str] = {}
+    for name in _UPDATABLE_DEBT_FIELDS:
         if name in changes:
+            old_value = getattr(debt, name)
+            if old_value != changes[name]:
+                before[name], after[name] = str(old_value), str(changes[name])
             setattr(debt, name, changes[name])
     try:
         with transaction.atomic():
@@ -268,9 +318,18 @@ def update_debt(
     except IntegrityError as exc:
         raise RuleViolation("R4", "Esiste già un debito con questo identificativo.", field="external_id") from exc
     sd.mark_managed(debt.project)
-    AdminAuditEvent.record(
-        "debt.updated", "TechnicalDebt", debt.pk, str(debt), {k: str(v) for k, v in changes.items()}
-    )
+    if source == SOURCE_REDMINE:
+        AdminAuditEvent.record(
+            "debt.synced_from_redmine",
+            "TechnicalDebt",
+            debt.pk,
+            str(debt),
+            {"external_id": debt.external_id, "changed": sorted(after), "before": before, "after": after},
+        )
+    else:
+        AdminAuditEvent.record(
+            "debt.updated", "TechnicalDebt", debt.pk, str(debt), {k: str(v) for k, v in changes.items()}
+        )
     return debt
 
 

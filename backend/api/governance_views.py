@@ -103,6 +103,10 @@ class DebtCreateSerializer(serializers.Serializer):
     description = serializers.CharField(allow_blank=True, required=False)
     owner = serializers.PrimaryKeyRelatedField(queryset=Person.objects.filter(active=True))
     due_date = serializers.DateField()
+    # Sorgente della scrittura (M12 · 5c): con REDMINE + external_id la scadenza passata è ammessa.
+    source = serializers.ChoiceField(
+        choices=sorted(governance.DEBT_SOURCES), required=False, default=governance.SOURCE_CTRL, write_only=True
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         origin = attrs.get("origin_kind", TechnicalDebt.OriginKind.CONTROL)
@@ -133,6 +137,9 @@ class DebtUpdateSerializer(serializers.Serializer):
     remediation_plan = serializers.CharField(allow_blank=True, required=False)
     owner = serializers.PrimaryKeyRelatedField(queryset=Person.objects.filter(active=True), required=False)
     due_date = serializers.DateField(required=False)
+    source = serializers.ChoiceField(
+        choices=sorted(governance.DEBT_SOURCES), required=False, default=governance.SOURCE_CTRL, write_only=True
+    )
 
 
 class DebtViewSet(
@@ -217,6 +224,7 @@ class DebtViewSet(
             category=data.get("category", ""),
             severity=data.get("severity", TechnicalDebt.Severity.MEDIA),
             remediation_plan=data.get("remediation_plan", ""),
+            source=data.get("source", governance.SOURCE_CTRL),
         )
         return Response(DebtSerializer(debt, context=self.get_serializer_context()).data, status=201)
 
@@ -226,7 +234,9 @@ class DebtViewSet(
         data.pop("expected_version", None)
         payload = DebtUpdateSerializer(data=data)
         payload.is_valid(raise_exception=True)
-        debt = governance.update_debt(debt, dict(payload.validated_data))
+        changes = dict(payload.validated_data)
+        source = changes.pop("source", governance.SOURCE_CTRL)
+        debt = governance.update_debt(debt, changes, source=source)
         self._etag_instance = debt
         return Response(DebtSerializer(debt, context=self.get_serializer_context()).data)
 

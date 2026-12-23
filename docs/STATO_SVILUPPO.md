@@ -1,7 +1,7 @@
 # STATO SVILUPPO - Controlli Solution
 
 > File di ripresa del lavoro. **Aggiornarlo alla fine di ogni task/blocco** (riga di stato, commit, test, prossimo passo).
-> Ultimo aggiornamento: 2026-12-17 - **M9 CHIUSA** (B2 Regressione Finale & Handover completato, vedi `docs/HANDOVER_M9.md`). Avanzamento evolutiva M6–M9: **100% (15/15 blocchi)**.
+> Ultimo aggiornamento: 2026-12-23 - **M12 sviluppo completato (v2.2.0), regressione completa su PostgreSQL ancora da eseguire** (vedi `docs/HANDOVER_M12.md` §4). M10 e M11 fatte (`docs/HANDOVER_M10_M11.md`). Evolutiva M6–M9: **100% (15/15 blocchi)**, `docs/HANDOVER_M9.md`.
 
 ## 1. Come riprendere in 2 minuti
 
@@ -39,7 +39,9 @@
 | M7 Deliverable, Debito Esteso & RAID | **CHIUSA** | B1 `98d461d`, B2 `ee8fbf4`, B3 `2a9e125`, B4 `2b021a7`, B5 `3a86681` | `docs/HANDOVER_M7.md`. |
 | M8 Effort & Cruscotti Lifecycle | **CHIUSA** | B1 `af422d9`, B2 `953a706`, B3 `cbc4a39`, B4 `e8a2dfd` | `docs/HANDOVER_M8.md`. |
 | M9 Report PDF v2 & Chiusura Evolutiva | **CHIUSA** | B1 `322a43f`, B2 `3c4ce3e` | `docs/HANDOVER_M9.md`. Evolutiva M6–M9 completata al 100% (15/15). |
-| M10 Integrazione Redmine & UX | **FATTO** | *(questo commit)* | Estensione Edge/Chrome `browser-extension/` (v0.2.0 con icone CTRL Solution + ZIP scaricabile), micro-wizard all'avvio, pagina `/impostazioni` (`UserRedmineSettings` con API key cifrata), import `Richieste SA` in `/intake`, tab `Quadratura Redmine` in `/debiti`, fix scroll verticale Anagrafiche. |
+| M10 Integrazione Redmine & UX | **CHIUSA** (laboratorio, non in produzione) | `9d790c6`, `fd74f4d`, `c7d8fb3`, `2079afe`, `254674c`, `c413bf5`, `dd63909`, `0798e76` (bump 1.3.1) | Estensione Edge/Chrome `browser-extension/` (Redmine Bridge, sola lettura, ZIP scaricabile), micro-wizard all'avvio, pagina `/impostazioni` (`UserRedmineSettings` con API key cifrata), vista live `Richieste SA` in `/intake`, codice `TKT-AAAA-NNN`, tab `Quadratura Redmine` in `/debiti`, modale dettaglio debito. `docs/HANDOVER_M10_M11.md`. |
+| M11 Distinta:Next, Excel v2 & Purge | **CHIUSA** (laboratorio, non in produzione) | `584aded` (bump 2.0.0), `caed002`, `0964ea6` (bump 2.1.0), `17febb3` (bump 2.1.1), `dec5afd` | Estensione v0.3.0 con Distinta:Next, campi SD su `Project` (`distinta_sd_id/url`, `subproject_name`), aggancio SD e sync CI, import Excel v2 (Codice controllo, Progetto DISTINTA, SOTTO-PROGETTO), purge totale Admin da UI (report inclusi, voluto). `docs/HANDOVER_M10_M11.md`. |
+| M12 Remediation da assessment funzionale | **SVILUPPO COMPLETATO, regressione PostgreSQL DA ESEGUIRE** (v2.2.0) | *(nessun commit ancora: modifiche nel working tree)* | Task 1-7 del `docs/PIANO_AZIONE_M12.md`: archiviazione intake respinti (`projects.0007`), gate G3/G4/G5 legati ai deliverable, integrità approvazioni SD/ADR/deroghe, chiusura bypass (bulk→CHIUSURA R5, owner via PATCH R12, riapertura R3), quadratura debiti Redmine master (paginazione, `source=REDMINE`, «Allinea da Redmine»), sync CI Distinta senza collisioni, versione unica 2.2.0. Backend solo su SQLite: 550 passati, 19 falliti dipendenti da PostgreSQL; **Task 8 (`ci/run-all.sh --with-e2e`) non eseguito**. `docs/HANDOVER_M12.md`, IL-065…IL-083. |
 
 ## 3.1 Tracker Evolutiva M6–M9 (tutti i blocchi)
 
@@ -61,7 +63,7 @@
 | **M9.B1** · Report PDF v2 (`schema_version="2"`) | **FATTO** | Neon · Medium | `322a43f` | `domain/report_payload.py` (`SCHEMA_VERSION="2"`, `GENERATOR_VERSION="reports-2.0"`, 0 float, sezioni `lifecycle`, `stakeholders`, `applications`, `deliverables`, `raid_open`, `debts_extended`, `effort_summary` aggregato IL-043) e `reports/render/project.py` (0 query, retrocompatibile con snapshot v1); 119/119 pytest M9.B1+M4 verdi |
 | **M9.B2** · Regressione Finale, Security & Handover M9 | **FATTO** | Hydrogen · Light | *(questo commit)* | Regressione backend M6–M9 + M3/M4 reali (56/56 pytest), `ruff` + `pip check`, frontend (`lint`, `tsc`, `vitest` 65/65, `build`), `docs/HANDOVER_M9.md` |
 
-**M0 CLOSED · M1 CLOSED · M2 CLOSED · M3 CLOSED · M4 CLOSED · M5 CLOSED — PROJECT RELEASE READY.**
+**M0 CLOSED · M1 CLOSED · M2 CLOSED · M3 CLOSED · M4 CLOSED · M5 CLOSED — PROJECT RELEASE READY. M6–M9 CLOSED · M10–M11 FATTE · M12 in attesa di regressione su PostgreSQL (nessun deploy: M10/M11/M12 non sono in produzione).**
 
 ## 4. M4 - Report PDF: tracker dei task
 
@@ -181,6 +183,7 @@ Aperte: IL-029, IL-031, IL-032, IL-033 (Playwright non clicca i link di download
 | 2026-11-26 | B1 APPROVATO (`8fe7beb`); M5 B2 completato (stack Docker/Portainer, backup/restore cifrati, 9 test nuovi, 407 test verdi), APPROVATO PER L'IMPLEMENTAZIONE con il limite "build/avvio Docker reali da verificare" (IL-053) |
 | 2026-11-26 | IL-053 chiusa: gate B2 eseguito realmente su Docker Engine reale (VM Azure Ubuntu, stack dedicato `ctrl-solution`, SupplyHUB/Portainer/NPM intatti) — build, 4 container healthy, isolamento di rete, test applicativi, persistenza, disaster restore (~27s), backup corrotto rifiutato, upgrade/redeploy, restart, Trivy; 3 bug reali trovati e corretti (permessi bind mount, utente exec backup, schema non vuoto nel restore); IL-020/IL-026/IL-048 chiuse con verifica reale; nessuna modifica al codice applicativo (solo deploy/Dockerfile.backend e deploy/scripts/*.sh) |
 | 2026-11-26 | Tentativo di esposizione HTTPS reale (`ctrl-solution-bmed.italynorth.cloudapp.azure.com`): baseline prod applicata e verificata sullo stack CTRL, account applicativo `gianvito.admin` (Admin, is_staff/is_superuser=False) creato e verificato, sanity check SupplyHUB ok; bloccato su DNS inesistente e credenziali NPM non disponibili (IL-056, azione richiesta all'utente) |
+| 2026-12-23 | M10/M11 documentate (`HANDOVER_M10_M11.md`); M12 Task 1-7 completati nel working tree (versione 2.2.0, `HANDOVER_M12.md`, IL-065…IL-083); Task 8 (regressione `ci/run-all.sh --with-e2e` su PostgreSQL) DA ESEGUIRE |
 
 ## 9. M5 - Hardening/Deploy: tracker dei blocchi
 

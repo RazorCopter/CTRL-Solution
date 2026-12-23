@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, Link2, Loader2, Search } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ExternalLink, Link2, Loader2, Search } from "lucide-react";
 import { useState } from "react";
 
 import { Button, Input } from "@/components/Controls";
@@ -9,6 +9,41 @@ import {
   searchDistintaSolutionDesigns,
   type DistintaSolutionDesign,
 } from "@/lib/redmineBridge";
+
+import type { DistintaOrphanCI } from "./types";
+
+/**
+ * Avviso dei CI presenti in CTRL ma non (più) nel Solution Design di Distinta.
+ * La sincronizzazione non li rimuove mai: la verifica/rimozione resta all'utente.
+ */
+export function DistintaOrphansNotice({ orphans }: { orphans: DistintaOrphanCI[] }) {
+  if (orphans.length === 0) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs"
+    >
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+      <div className="space-y-1">
+        <p className="font-medium text-foreground">
+          {orphans.length} CI in CTRL non presenti nel Solution Design di Distinta
+        </p>
+        <p className="text-muted-foreground">
+          Non sono stati rimossi dal progetto: verificali e, se non più impattati, scollegali a
+          mano.
+        </p>
+        <ul className="list-inside list-disc text-muted-foreground">
+          {orphans.map((ci) => (
+            <li key={ci.id}>
+              <span className="font-mono text-foreground">{ci.code}</span> · {ci.name}
+              {ci.from_distinta ? "" : " (censito a mano)"}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 export function DistintaSdPicker({
   initialUrl = "",

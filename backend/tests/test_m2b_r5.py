@@ -363,7 +363,9 @@ def test_riapertura_richiede_motivo_e_torna_attivo(project, today, lead):
     project.refresh_from_db()
     with pytest.raises(RuleViolation):
         closure.reopen_project(project, lead, reason="no")
-    reopened = closure.reopen_project(project, lead, reason="Richiesta del PM: serve correggere i dati")
+    reopened = closure.reopen_project(
+        project, lead, reason="Richiesta del PM: serve correggere i dati", next_verification_date=today + D(days=30)
+    )
     assert reopened.status == Project.Status.ATTIVO
     assert AdminAuditEvent.objects.filter(action="project.reopened").exists()
 
@@ -386,7 +388,12 @@ def test_api_riapertura_riservata_admin(api_as, project, today):
     assert admin_client.get(f"{url}/closure").json()["can_reopen"] is True
     assert admin_client.post(f"{url}/closure/reopen", {}, format="json").status_code == 400  # senza motivo
     reopened = admin_client.post(
-        f"{url}/closure/reopen", {"reason": "Riapertura per correggere un dato anagrafico"}, format="json"
+        f"{url}/closure/reopen",
+        {
+            "reason": "Riapertura per correggere un dato anagrafico",
+            "next_verification_date": (today + D(days=30)).isoformat(),
+        },
+        format="json",
     )
     assert reopened.status_code == 200 and reopened.json()["status"] == "ATTIVO"
 
@@ -428,7 +435,9 @@ def test_scheda_pdf_dopo_chiusura_diretta_e_riapertura(project, today, lead):
     result = render(snapshot)
     assert result.bytes[:4] == b"%PDF" and result.pages > 0
 
-    reopened = closure.reopen_project(project, lead, reason="Verifica E2E della riapertura")
+    reopened = closure.reopen_project(
+        project, lead, reason="Verifica E2E della riapertura", next_verification_date=today + D(days=30)
+    )
     assert reopened.status == Project.Status.ATTIVO
 
     snapshot2 = reports.create_project_snapshot(project, as_of=today, user=lead)

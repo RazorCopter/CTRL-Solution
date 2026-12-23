@@ -112,13 +112,28 @@ class ProjectIntegrationSerializer(serializers.ModelSerializer):
 
 
 class StandardDerogationSerializer(serializers.ModelSerializer):
+    """`status` in lettura è lo stato *effettivo*: una deroga APPROVATA con scadenza passata è
+    esposta come SCADUTA (calcolo lazy, M12 · Task 3). Lo stato persistito è in `stored_status`."""
+
+    is_expired = serializers.SerializerMethodField()
+    stored_status = serializers.CharField(source="status", read_only=True)
+
     class Meta:
         model = StandardDerogation
         fields = (
             "id", "project", "standard_ref", "title", "rationale", "risk_mitigation",
-            "status", "expiry_date", "board_decision", "created_at", "version",
+            "status", "stored_status", "is_expired", "expiry_date", "board_decision",
+            "created_at", "version",
         )  # fmt: skip
         read_only_fields = ("id", "project", "status", "created_at", "version")
+
+    def get_is_expired(self, obj) -> bool:
+        return deliv_domain.derogation_is_expired(obj)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["status"] = deliv_domain.derogation_effective_status(instance)
+        return data
 
 
 class DerogationDecideSerializer(serializers.Serializer):
@@ -219,6 +234,15 @@ class SolutionDesignViewSet(_BaseDeliverableDetailViewSet):
     audit_updated = "deliverable.design_updated"
     audit_deleted = "deliverable.design_deleted"
 
+    def perform_update(self, serializer) -> None:
+        design = serializer.instance
+        _require_manage(self.request.user, design.project)
+        # M12 · Task 3: la modifica di un SD approvato ne invalida l'approvazione (dominio).
+        deliv_domain.update_solution_design(design, serializer.validated_data, self.request.user)
+        deliv_domain.mark_deliverable_change(
+            design.project, self.audit_updated, design, self.request.user
+        )
+
     @action(
         detail=True,
         methods=["post"],
@@ -260,13 +284,10 @@ class ProjectAdrListCreateView(_BaseProjectChildListCreateView):
         code = (serializer.validated_data.get("code") or "").strip()
         if not code:
             code = deliv_domain.next_adr_code(project)
-        decided_by = (
-            user
-            if serializer.validated_data.get("status")
-            in (ArchitecturalDecision.Status.ACCETTATA, ArchitecturalDecision.Status.RESPINTA)
-            else None
-        )
-        return serializer.save(project=project, code=code, decided_by=decided_by)
+        # M12 · Task 3: lo stato non è liberamente scrivibile, passa dal dominio.
+        requested = serializer.validated_data.pop("status", None)
+        status_fields = deliv_domain.resolve_adr_status(user, current=None, requested=requested)
+        return serializer.save(project=project, code=code, **status_fields)
 
 
 class ArchitecturalDecisionViewSet(_BaseDeliverableDetailViewSet):
@@ -274,6 +295,18 @@ class ArchitecturalDecisionViewSet(_BaseDeliverableDetailViewSet):
     serializer_class = ArchitecturalDecisionSerializer
     audit_updated = "deliverable.adr_updated"
     audit_deleted = "deliverable.adr_deleted"
+
+    def perform_update(self, serializer) -> None:
+        instance = serializer.instance
+        _require_manage(self.request.user, instance.project)
+        requested = serializer.validated_data.pop("status", None)
+        status_fields = deliv_domain.resolve_adr_status(
+            self.request.user, current=instance.status, requested=requested
+        )
+        instance = serializer.save(**status_fields)
+        deliv_domain.mark_deliverable_change(
+            instance.project, self.audit_updated, instance, self.request.user
+        )
 
 
 class ProjectIntegrationListCreateView(_BaseProjectChildListCreateView):

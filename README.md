@@ -9,7 +9,14 @@ debiti tecnici, escalation Board e chiusura progetti.
 
 - **Stack**: Django 5.2 + DRF (backend), React + TypeScript + Vite (frontend). Stesso stack di
   `supplier-ledger` (SupplyHub).
-- **Stato**: **M0-M5 CHIUSE — progetto release-ready.** M1 (scaffolding, ruoli/capability,
+- **Stato** (v2.2.0): **M0-M9 CHIUSE; M10-M11 fatte; M12 sviluppo completato, regressione
+  completa su PostgreSQL ancora da eseguire.** Ambiente di laboratorio: M10-M12 non sono in
+  produzione. M10 (Redmine Bridge, impostazioni personali, Richieste SA, quadratura debiti), M11
+  (Distinta:Next, import Excel v2, purge Admin), M12 (remediation da assessment funzionale: gate
+  legati ai deliverable, chiusura bypass di processo, Redmine master per i debiti): vedi
+  [`docs/HANDOVER_M10_M11.md`](docs/HANDOVER_M10_M11.md) e [`docs/HANDOVER_M12.md`](docs/HANDOVER_M12.md).
+  M6-M9 (intake e ciclo di vita, deliverable/RAID, effort, report PDF v2): `docs/HANDOVER_M6.md`…
+  `HANDOVER_M9.md`. Base **M0-M5 CHIUSE — release-ready.** M1 (scaffolding, ruoli/capability,
   anagrafiche, catalogo 2026.1, importer Excel idempotente, audit), M2 (censimento, sessioni,
   matrice, evidenze; debiti e Board R4, chiusura R5, editor catalogo R6, import da UI, export
   Excel), M3 (dashboard KPI: IAA, trend as-of, readiness, copertura, aging, heatmap), M4 (report
@@ -79,6 +86,9 @@ verifica integrità e piano di ripristino (mai un restore da browser): dettaglio
 
 - [`docs/00_DISCOVERY.md`](docs/00_DISCOVERY.md) — analisi, proposta, ruoli, modello dati, KPI,
   import Excel e piano a milestone (M0–M5).
+- [`docs/HANDOVER_M12.md`](docs/HANDOVER_M12.md) — M12: remediation, decisioni D1-D6, checklist di
+  regressione su PostgreSQL. [`docs/HANDOVER_M10_M11.md`](docs/HANDOVER_M10_M11.md) — Redmine
+  Bridge, Distinta:Next, Excel v2, purge. [`docs/PIANO_AZIONE_M12.md`](docs/PIANO_AZIONE_M12.md).
 - [`docs/HANDOVER_M5.md`](docs/HANDOVER_M5.md) — M5: riferimento operativo (architettura, deploy
   Portainer/NPM, backup/restore, accessi, test, manutenzione).
 - [`docs/M5_ASSESSMENT.md`](docs/M5_ASSESSMENT.md) — M5: assessment hardening/deploy, decisioni e

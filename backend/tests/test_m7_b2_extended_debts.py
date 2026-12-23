@@ -289,7 +289,9 @@ def test_r14b_chiusura_r5_invarianza_control_e_blocco_certificato_da_adr(setup_w
     assert closed.outcome == "CHIUSO_CON_DEBITI"
 
     # Riapri e chiudi il debito ADR -> torna CERTIFICATO
-    closure_domain.reopen_project(proj, lead, reason="Verifica chiusura certificata")
+    closure_domain.reopen_project(
+        proj, lead, reason="Verifica chiusura certificata", next_verification_date=today + D(days=30)
+    )
     d_adr.status = TechnicalDebt.Status.CHIUSO
     d_adr.save()
     ck_final = closure_domain.build_checklist(proj)

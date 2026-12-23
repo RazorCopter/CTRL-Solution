@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
+import { useState } from "react";
 
 import { HelpDot } from "@/components/Hint";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -12,10 +13,10 @@ import { PROJECT_TYPE_LABEL, SCOPE_LABEL } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
 
 import { ApplicabilityDialog } from "./ApplicabilityDialog";
-import { DistintaSdPicker } from "./DistintaSdPicker";
+import { DistintaOrphansNotice, DistintaSdPicker } from "./DistintaSdPicker";
 import { StakeholdersAndCisSection } from "./LifecyclePanel";
 import { errorMessage, useRefreshProject } from "./queries";
-import type { ProjectDetail } from "./types";
+import type { DistintaOrphanCI, DistintaSyncResult, ProjectDetail } from "./types";
 import { DefinitionList, SectionCard } from "./ui";
 
 function Tile({
@@ -56,16 +57,19 @@ export function OverviewTab({ project: p }: { project: ProjectDetail }) {
   const notApplicable = p.controls.filter((c) => !c.applicable);
   const golive = p.golive_planned_date;
 
+  const [orphans, setOrphans] = useState<DistintaOrphanCI[]>([]);
+
   const linkDistinta = useMutation({
     mutationFn: (sd: DistintaSolutionDesign) =>
-      api.patch<ProjectDetail>(`/projects/${p.id}`, {
+      api.patch<ProjectDetail & { distinta_sync?: DistintaSyncResult }>(`/projects/${p.id}`, {
         distinta_sd_id: sd.id,
         distinta_sd_url: sd.url,
         redmine_project_id: sd.redmineProjectId,
-        distinta_cis: sd.configurationItems.map((c) => c.name),
+        distinta_cis: sd.configurationItems.map((c) => ({ id: c.id, name: c.name })),
         expected_version: p.version,
       }),
-    onSuccess: async (_updated, sd) => {
+    onSuccess: async (updated, sd) => {
+      setOrphans(updated.distinta_sync?.orphans ?? []);
       await refresh();
       toast({
         title: `Solution Design #${sd.id} agganciato (${sd.configurationItems.length} CI sincronizzati)`,
@@ -190,6 +194,7 @@ export function OverviewTab({ project: p }: { project: ProjectDetail }) {
           onSelect={(sd) => linkDistinta.mutate(sd)}
         />
       )}
+      <DistintaOrphansNotice orphans={orphans} />
 
       <SectionCard title="Riferimenti">
         {p.links.length === 0 ? (

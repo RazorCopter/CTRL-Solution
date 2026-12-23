@@ -1,4 +1,4 @@
-import type { ProjectDetail, ProjectLink } from "../types";
+import type { DistintaCIInput, ProjectDetail, ProjectLink } from "../types";
 
 export interface ControlChoice {
   applicable: boolean;
@@ -15,7 +15,7 @@ export interface ProjectFormValues {
   distinta_sd_id: number | null;
   distinta_sd_url: string;
   redmine_project_id: string;
-  distinta_cis: string[];
+  distinta_cis: DistintaCIInput[];
   links: ProjectLink[];
   // 2 · organizzazione
   change_office: string;

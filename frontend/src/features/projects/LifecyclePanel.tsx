@@ -203,11 +203,23 @@ function AdvanceGateModal({
             >
               {item.ok ? (
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" aria-hidden />
+              ) : item.blocking === false ? (
+                <AlertTriangle
+                  className="mt-0.5 size-4 shrink-0 text-warn"
+                  aria-label="Avviso non bloccante"
+                />
               ) : (
                 <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
               )}
               <div>
-                <p className="font-medium">{item.label}</p>
+                <p className="font-medium">
+                  {item.label}
+                  {!item.ok && item.blocking === false && (
+                    <span className="ml-2 text-xs font-normal text-warn">
+                      Avviso (non bloccante)
+                    </span>
+                  )}
+                </p>
                 {item.detail && <p className="text-xs text-muted-foreground">{item.detail}</p>}
               </div>
             </li>

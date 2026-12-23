@@ -34,6 +34,7 @@ from core.permissions import (
 )
 from domain import census, closure, governance, project_admin
 from domain import kpi as kpi_domain
+from domain import lifecycle as lifecycle_domain
 from domain import sessions as session_domain
 from exporters import xlsx as xlsx_export
 from projects.models import LifecyclePhase, Project, ProjectControl, ProjectLink
@@ -240,6 +241,12 @@ class ClosureDecisionSerializer(serializers.Serializer):
     reason = serializers.CharField(allow_blank=True, required=False)
 
 
+class ClosureReopenSerializer(serializers.Serializer):
+    reason = serializers.CharField(allow_blank=True, required=False)
+    # Obbligatoria nel dominio (R3): senza, la riapertura risponde 400 con regola R3.
+    next_verification_date = serializers.DateField(required=False, allow_null=True)
+
+
 class PlanBatchItemSerializer(serializers.Serializer):
     project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
     planned_date = serializers.DateField()
@@ -255,6 +262,27 @@ def error_text(exc: Exception) -> str:
     while isinstance(detail, (dict, list)) and detail:
         detail = next(iter(detail.values())) if isinstance(detail, dict) else detail[0]
     return str(detail or exc)
+
+
+class DistintaCISerializer(serializers.Serializer):
+    id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    name = serializers.CharField(max_length=200)
+
+
+class DistintaCIField(serializers.Field):
+    """CI di Distinta: stringa (solo nome, formato storico) oppure `{id, name}` (id Distinta)."""
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if isinstance(data, str):
+            data = {"name": data}
+        if not isinstance(data, dict):
+            raise serializers.ValidationError("Atteso un nome o un oggetto {id, name}.")
+        serializer = DistintaCISerializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        return dict(serializer.validated_data)
+
+    def to_representation(self, value: Any) -> Any:  # write-only: non serializzato
+        return value
 
 
 class ProjectInputMixin(serializers.Serializer):
@@ -284,9 +312,7 @@ class ProjectInputMixin(serializers.Serializer):
     distinta_sd_url = serializers.URLField(max_length=500, allow_blank=True, required=False)
     subproject_name = serializers.CharField(max_length=160, allow_blank=True, required=False)
     redmine_project_id = serializers.CharField(max_length=120, allow_blank=True, required=False)
-    distinta_cis = serializers.ListField(
-        child=serializers.CharField(max_length=200), required=False, write_only=True
-    )
+    distinta_cis = serializers.ListField(child=DistintaCIField(), required=False, write_only=True)
     links = ProjectLinkSerializer(many=True, required=False)
 
 
@@ -314,6 +340,8 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
     applications = serializers.PrimaryKeyRelatedField(
         queryset=ApplicationCI.objects.filter(active=True), many=True, required=False
     )
+    # M12 T4: motivo del cambio owner/co-architetti sui progetti non BOZZA (R12).
+    reason = serializers.CharField(allow_blank=True, required=False, write_only=True)
 
     class Meta:
         model = Project
@@ -321,8 +349,23 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
             "name", "description", "demand_id", "type", "change_office", "pm", "sponsor", "owner",
             "co_architects", "suppliers", "applications", "start_date", "golive_planned_date",
             "end_planned_date", "distinta_sd_id", "distinta_sd_url", "subproject_name",
-            "redmine_project_id", "distinta_cis", "links", "status",
+            "redmine_project_id", "distinta_cis", "links", "status", "reason",
         )  # fmt: skip
+
+    def _needs_reassignment(self, attrs: dict[str, Any]) -> bool:
+        """True se il PATCH cambia davvero owner o co-architetti di un progetto non BOZZA.
+
+        Il wizard di modifica rimanda sempre gli stessi valori: conta solo la differenza reale."""
+        project: Project = self.instance
+        if project.status == Project.Status.BOZZA:
+            return False
+        new_owner = attrs.get("owner")
+        if new_owner is not None and new_owner.pk != project.owner_id:
+            return True
+        if "co_architects" in attrs:
+            current = {u.pk for u in project.co_architects.all()}
+            return {u.pk for u in attrs["co_architects"]} != current
+        return False
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         project: Project = self.instance
@@ -339,10 +382,27 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
             and not capabilities.has_capability(user, capabilities.EDIT_ANY_PROJECT)
         ):
             raise PermissionDenied("Solo un Lead può cambiare l'architetto responsabile.")
+        if self._needs_reassignment(attrs) and len((attrs.get("reason") or "").strip()) < 5:
+            raise RuleViolation(
+                "R12",
+                "Per cambiare owner o co-architetti indica il motivo (almeno 5 caratteri) (R12).",
+                field="reason",
+            )
         return attrs
 
     @transaction.atomic
     def update(self, instance: Project, validated: dict[str, Any]) -> Project:
+        reason = validated.pop("reason", "")
+        if self._needs_reassignment(validated):
+            # M12 T4: nessun cambio owner/co-architetti "silenzioso": passa da R12 (storico + audit).
+            lifecycle_domain.reassign_project(
+                instance,
+                self.context["request"].user,
+                owner=validated.pop("owner", None) or instance.owner,
+                co_architects=validated.pop("co_architects", None),
+                reason=reason,
+            )
+            instance.refresh_from_db()
         co_architects = validated.pop("co_architects", None)
         suppliers = validated.pop("suppliers", None)
         applications = validated.pop("applications", None)
@@ -362,7 +422,7 @@ class ProjectUpdateSerializer(ProjectInputMixin, serializers.ModelSerializer):
         if applications is not None:
             instance.applications.set(applications)
         if distinta_cis is not None:
-            census.sync_distinta_cis(instance, distinta_cis)
+            self.distinta_sync = census.sync_distinta_cis(instance, distinta_cis)
         if links is not None:
             instance.links.all().delete()
             for link in links:
@@ -659,7 +719,11 @@ class ProjectViewSet(OptimisticLockMixin, viewsets.ModelViewSet):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(self._detail(instance))
+        payload = dict(self._detail(instance))
+        distinta_sync = getattr(serializer, "distinta_sync", None)
+        if distinta_sync is not None:  # campo opzionale: solo se la richiesta ha sincronizzato i CI
+            payload["distinta_sync"] = distinta_sync
+        return Response(payload)
 
     def destroy(self, request, *args, **kwargs) -> Response:
         """M5 B2.2: eliminazione definitiva, solo Admin (`projects.delete`), solo senza storico
@@ -814,9 +878,14 @@ class ProjectViewSet(OptimisticLockMixin, viewsets.ModelViewSet):
     def closure_reopen(self, request, pk=None) -> Response:
         """Riapertura di un progetto CHIUSO, riservata all'Admin (`projects.reopen`)."""
         project = self.get_object()
-        payload = ClosureDecisionSerializer(data=request.data)
+        payload = ClosureReopenSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
-        closure.reopen_project(project, request.user, reason=payload.validated_data.get("reason", ""))
+        closure.reopen_project(
+            project,
+            request.user,
+            reason=payload.validated_data.get("reason", ""),
+            next_verification_date=payload.validated_data.get("next_verification_date"),
+        )
         return Response(self._detail(project))
 
     # ── Export Excel ──────────────────────────────────────────────────────

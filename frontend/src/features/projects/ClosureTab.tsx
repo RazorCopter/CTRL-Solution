@@ -34,6 +34,7 @@ export function ClosureTab({ project }: { project: ProjectDetail }) {
   const [docOwner, setDocOwner] = useState("");
   const [docDue, setDocDue] = useState(addDaysIso(todayIso(), 60));
   const [reopenReason, setReopenReason] = useState("");
+  const [reopenNextDate, setReopenNextDate] = useState(addDaysIso(todayIso(), 30));
   const [reopening, setReopening] = useState(false);
 
   const act = useMutation({
@@ -54,6 +55,10 @@ export function ClosureTab({ project }: { project: ProjectDetail }) {
   const reasonError =
     reopening && reopenReason.trim().length < 5
       ? "Indica il motivo della riapertura (almeno 5 caratteri)."
+      : undefined;
+  const dateError =
+    reopening && (!reopenNextDate || reopenNextDate < todayIso())
+      ? "Indica la data della prossima verifica (non passata)."
       : undefined;
 
   return (
@@ -237,19 +242,32 @@ export function ClosureTab({ project }: { project: ProjectDetail }) {
           {canReopen ? (
             <>
               <p className="mb-4 text-sm text-muted-foreground">
-                Il progetto torna <strong>Attivo</strong>: matrice, sessioni e debiti diventano di
-                nuovo modificabili. L'esito di chiusura resta nello storico. Azione riservata
-                all'Admin, richiede un motivo e viene registrata in audit.
+                Il progetto torna <strong>Attivo</strong> nella fase da cui era stato chiuso:
+                matrice, sessioni e debiti diventano di nuovo modificabili e viene pianificata una
+                nuova verifica. L'esito di chiusura resta nello storico. Azione riservata all'Admin,
+                richiede un motivo e viene registrata in audit.
               </p>
               {reopening && (
-                <Field label="Motivo della riapertura" required error={reasonError}>
-                  <Textarea
-                    rows={2}
-                    className="w-full"
-                    value={reopenReason}
-                    onChange={(e) => setReopenReason(e.target.value)}
-                  />
-                </Field>
+                <div className="space-y-4">
+                  <Field label="Motivo della riapertura" required error={reasonError}>
+                    <Textarea
+                      rows={2}
+                      className="w-full"
+                      value={reopenReason}
+                      onChange={(e) => setReopenReason(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Data della prossima verifica" required error={dateError}>
+                    <Input
+                      type="date"
+                      className="w-full sm:w-60"
+                      min={todayIso()}
+                      value={reopenNextDate}
+                      onChange={(e) => setReopenNextDate(e.target.value)}
+                      data-testid="reopen-next-date"
+                    />
+                  </Field>
+                </div>
               )}
               {act.isError && (
                 <p
@@ -276,8 +294,13 @@ export function ClosureTab({ project }: { project: ProjectDetail }) {
                     <Button
                       type="button"
                       variant="danger"
-                      disabled={act.isPending || reopenReason.trim().length < 5}
-                      onClick={() => act.mutate({ path: "reopen", body: { reason: reopenReason } })}
+                      disabled={act.isPending || reopenReason.trim().length < 5 || !!dateError}
+                      onClick={() =>
+                        act.mutate({
+                          path: "reopen",
+                          body: { reason: reopenReason, next_verification_date: reopenNextDate },
+                        })
+                      }
                     >
                       {act.isPending && <Loader2 className="size-4 animate-spin" aria-hidden />}
                       Confermo la riapertura

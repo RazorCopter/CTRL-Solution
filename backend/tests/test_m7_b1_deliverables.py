@@ -123,7 +123,9 @@ def test_adr_autonumbering_crud_e_lock_ottimistico(api_as, proj, make_user):
     )
     assert r1.status_code == 201 and r1.json()["code"] == "ADR-001"
 
-    r2 = arch.post(
+    # M12 · Task 3: ACCETTATA/RESPINTA solo con la capability di approvazione (Lead/Admin)
+    lead = api_as(roles.LEAD_SOLUTION)
+    r2 = lead.post(
         f"{API}/projects/{proj.pk}/adrs",
         {"title": "Cache Redis", "status": "ACCETTATA"},
         format="json",
@@ -133,13 +135,13 @@ def test_adr_autonumbering_crud_e_lock_ottimistico(api_as, proj, make_user):
 
     # PATCH senza expected_version -> 428; con version -> 200
     adr_id = r1.json()["id"]
-    assert arch.patch(f"{API}/adrs/{adr_id}", {"status": "ACCETTATA"}, format="json").status_code == 428
+    assert arch.patch(f"{API}/adrs/{adr_id}", {"status": "SUPERATA"}, format="json").status_code == 428
     upd = arch.patch(
         f"{API}/adrs/{adr_id}",
-        {"status": "ACCETTATA", "expected_version": r1.json()["version"]},
+        {"status": "SUPERATA", "expected_version": r1.json()["version"]},
         format="json",
     )
-    assert upd.status_code == 200 and upd.json()["status"] == "ACCETTATA"
+    assert upd.status_code == 200 and upd.json()["status"] == "SUPERATA"
 
 
 def test_integrazioni_deroghe_e_progetto_chiuso(api_as, proj):

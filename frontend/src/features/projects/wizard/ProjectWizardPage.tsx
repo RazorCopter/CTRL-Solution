@@ -135,7 +135,7 @@ export function ProjectWizardPage() {
                   form.setValue("redmine_project_id", sd.redmineProjectId, { shouldDirty: true });
                   form.setValue(
                     "distinta_cis",
-                    sd.configurationItems.map((c) => c.name),
+                    sd.configurationItems.map((c) => ({ id: c.id, name: c.name })),
                     { shouldDirty: true },
                   );
                 }}

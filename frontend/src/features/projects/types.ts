@@ -56,6 +56,28 @@ export interface ProjectLink {
   url: string;
 }
 
+/** CI associato al progetto in CTRL ma assente dal Solution Design Distinta (mai rimosso in automatico). */
+export interface DistintaOrphanCI {
+  id: string;
+  code: string;
+  name: string;
+  /** true se il CI era stato creato da una sincronizzazione Distinta, false se censito a mano. */
+  from_distinta: boolean;
+}
+
+/** Esito della sincronizzazione CI da Distinta, presente nella risposta del PATCH progetto. */
+export interface DistintaSyncResult {
+  synced: number;
+  created: number;
+  orphans: DistintaOrphanCI[];
+}
+
+/** Voce CI inviata a `distinta_cis`: id Distinta (se noto) e nome. */
+export interface DistintaCIInput {
+  id?: number;
+  name: string;
+}
+
 export interface ProjectDetail extends ProjectRow {
   description: string;
   type: string;
@@ -96,6 +118,8 @@ export interface ChecklistItem {
   label: string;
   ok: boolean;
   detail: string;
+  /** false = avviso informativo (non impedisce il passaggio di gate); assente = bloccante. */
+  blocking?: boolean;
 }
 
 export interface ClosureChecklist {
@@ -265,7 +289,10 @@ export interface DerogationRow {
   title: string;
   rationale: string;
   risk_mitigation: string;
+  /** Stato effettivo: una deroga approvata con scadenza passata è `SCADUTA` (calcolo lazy). */
   status: string;
+  stored_status?: string;
+  is_expired?: boolean;
   expiry_date: string | null;
   version: number;
 }

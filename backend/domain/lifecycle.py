@@ -100,8 +100,11 @@ def _ensure_mutable_phase(project: Project) -> None:
         )
 
 
-def _gate_item(key: str, label: str, ok: bool, detail: str = "") -> dict[str, Any]:
-    return {"key": key, "label": label, "ok": ok, "detail": detail}
+def _gate_item(
+    key: str, label: str, ok: bool, detail: str = "", blocking: bool = True
+) -> dict[str, Any]:
+    """Voce di checklist. `blocking=False` = avviso informativo: se non `ok` non impedisce il gate."""
+    return {"key": key, "label": label, "ok": ok, "detail": detail, "blocking": blocking}
 
 
 # ── R8: Intake & Triage (G1) ───────────────────────────────────────────────
@@ -259,6 +262,14 @@ def triage_intake(
             {"decision": decision, "notes": cleaned_notes},
             actor=user,
         )
+        if decision == Project.TriageStatus.RIFIUTATA:
+            # M12 T1: un intake respinto esce dai KPI e dalla coda (archiviazione reversibile).
+            # Import locale: `project_admin` non deve creare un ciclo con questo modulo.
+            from domain import project_admin
+
+            project_admin.archive_project(
+                project, user=user, reason=f"Intake respinto: {cleaned_notes}"
+            )
         return project
 
     # decision == ACCETTATA (Gate G1)
@@ -475,6 +486,35 @@ def evaluate_gate(project: Project, gate_code: str) -> dict[str, Any]:
                 "" if has_session else "Pianificare almeno una sessione di controllo.",
             )
         )
+        # M12 · Task 2: gate legati ai deliverable architetturali.
+        from lifecycle.models import ArchitecturalDecision, SolutionDesign
+
+        has_approved_design = project.solution_designs.filter(
+            status=SolutionDesign.Status.APPROVATO
+        ).exists()
+        items.append(
+            _gate_item(
+                "solution_design_approved",
+                "Solution Design approvato",
+                has_approved_design,
+                ""
+                if has_approved_design
+                else "Nessun Solution Design in stato Approvato: caricarlo e farlo approvare.",
+            )
+        )
+        open_adrs = list(
+            project.adrs.filter(status=ArchitecturalDecision.Status.PROPOSTA)
+            .order_by("code")
+            .values_list("code", flat=True)
+        )
+        items.append(
+            _gate_item(
+                "no_open_adr",
+                "Nessuna ADR ancora in stato Proposta",
+                not open_adrs,
+                "" if not open_adrs else f"ADR da decidere: {', '.join(open_adrs)}",
+            )
+        )
     elif gate_code == Gate.G4_BUILD:
         last_exec = session_domain.last_executed(project)
         items.append(
@@ -483,6 +523,19 @@ def evaluate_gate(project: Project, gate_code: str) -> dict[str, Any]:
                 "Almeno una sessione di controllo eseguita",
                 last_exec is not None,
                 "" if last_exec else "Eseguire almeno una sessione di verifica.",
+            )
+        )
+        # M12 · Task 2 (D2): le integrazioni censite sono un avviso, non un blocco.
+        has_integrations = project.integrations.exists()
+        items.append(
+            _gate_item(
+                "integrations_censite",
+                "Integrazioni del progetto censite",
+                has_integrations,
+                ""
+                if has_integrations
+                else "Nessuna integrazione censita: verificare se il progetto ne è privo.",
+                blocking=False,
             )
         )
     elif gate_code == Gate.G5_TEST:
@@ -532,10 +585,45 @@ def evaluate_gate(project: Project, gate_code: str) -> dict[str, Any]:
                     "" if not uncovered else f"Bloccanti scoperti: {', '.join(sorted(uncovered))}",
                 )
             )
+        # M12 · Task 2 (D2): evidenze di test e deroghe scadute sono bloccanti.
+        from assessments.models import Evidence
+        from lifecycle.models import StandardDerogation
+
+        has_evidence = (
+            last_exec is not None and Evidence.objects.filter(assessment__session=last_exec).exists()
+        )
+        items.append(
+            _gate_item(
+                "test_evidence",
+                "Evidenze collegate all'ultima sessione eseguita",
+                has_evidence,
+                ""
+                if has_evidence
+                else "Allegare almeno un'evidenza (verbale, link o file) all'ultima sessione eseguita.",
+            )
+        )
+        from domain import deliverables as deliv_domain
+
+        today = session_domain.today()
+        expired_refs = sorted(
+            d.standard_ref
+            for d in project.derogations.filter(
+                status__in=(StandardDerogation.Status.APPROVATA, StandardDerogation.Status.SCADUTA)
+            )
+            if deliv_domain.derogation_effective_status(d, on=today) == StandardDerogation.Status.SCADUTA
+        )
+        items.append(
+            _gate_item(
+                "no_expired_derogation",
+                "Nessuna deroga agli standard scaduta",
+                not expired_refs,
+                "" if not expired_refs else f"Deroghe scadute: {', '.join(expired_refs)}",
+            )
+        )
     else:
         raise RuleViolation("R10", f"Gate non riconosciuto: {gate_code}.", field="gate_code")
 
-    blocking = [i["detail"] or i["label"] for i in items if not i["ok"]]
+    blocking = [i["detail"] or i["label"] for i in items if not i["ok"] and i.get("blocking", True)]
     return {
         "gate_code": gate_code,
         "can_pass": not blocking,
@@ -763,6 +851,12 @@ def bulk_correct_phases(
         project = Project.objects.select_for_update().get(pk=entry["project"].pk)
         target_phase = entry["lifecycle_phase"]
         _phase_index(target_phase)
+        if target_phase == LifecyclePhase.CHIUSURA:
+            raise RuleViolation(
+                "R5",
+                "La fase Chiusura si raggiunge solo con la chiusura formale (R5).",
+                field="items",
+            )
         if project.status == Project.Status.CHIUSO:
             raise RuleViolation(
                 "R9",
