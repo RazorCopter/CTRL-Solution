@@ -4,11 +4,19 @@ Il parser legge e normalizza ma **non corregge mai gli esiti**: dove la nota è 
 l'esito (IMP-09) produce un'anomalia con la correzione proposta, che l'architetto accetta o
 rifiuta (Discovery §5.7). Tutta la scrittura su DB è in `controlli_apply.py`.
 
-Layout atteso di ogni sheet progetto (Discovery §2.1):
+Layout v1 (legacy) di ogni sheet progetto (Discovery §2.1):
 
 * riga 1: intestazioni; le coppie (Esito, Data del Controllo & Note) partono dalla colonna D;
 * righe 2..5 nella colonna Note: Data, Architetto, PM, Ufficio Change della sessione;
 * righe 6..20: i 15 controlli (colonna A = testo, B = scopo, C = priorità).
+
+Layout v2 (M11/M13, `A1 = "Progetto DISTINTA"`, specifica in docs/EXCEL_IMPORT_V2.md):
+
+* riga 1: `B1 = "<ID SD> <nome Solution Design>"`; riga 2: `B2 = <sotto-progetto>`;
+* righe 3..7 come le righe 1..5 del v1 (intestazioni, Data, Architetto, PM, Ufficio Change);
+* righe 8..: i controlli nell'ordine del foglio `Controlli Template` (A5 = "Codice controllo").
+
+La chiave Distinta (ID SD + sotto-progetto) aggancia lo sheet al progetto (IMP-19).
 """
 
 from __future__ import annotations
@@ -28,7 +36,10 @@ from openpyxl.utils import get_column_letter
 
 from catalog.seed import SCOPE_LABEL_TO_CODE, SEED_2026_1
 
-SKIP_SHEETS = ("Dati", "Controlli Template")
+INSTRUCTIONS_SHEET = "Istruzioni"
+MODEL_SHEET = "Modello progetto"
+# Fogli che non sono progetti: anagrafiche, template, istruzioni e modello da duplicare (file blindato).
+SKIP_SHEETS = ("Dati", "Controlli Template", INSTRUCTIONS_SHEET, MODEL_SHEET)
 FIRST_CONTROL_ROW = 6
 LAST_CONTROL_ROW = FIRST_CONTROL_ROW + len(SEED_2026_1) - 1
 FIRST_SESSION_COL = 4
@@ -87,6 +98,12 @@ RE_NA_LIKE = re.compile(
     re.IGNORECASE,
 )
 RE_UNINFORMATIVE = re.compile(r"^\s*da\s+verificare\s*$", re.IGNORECASE)
+
+PRIORITIES = ("BLOCCANTE", "NON_BLOCCANTE")
+# Etichette attese in colonna A, righe 3..7, degli sheet v2.
+V2_ROW_LABELS = ("attività di controllo", "data", "architetto", "pm", "ufficio change")
+TEMPLATE_SHEET = "Controlli Template"
+ALL_SHEETS = "(tutti gli sheet)"
 
 
 # ── Strutture dati ─────────────────────────────────────────────────────────
@@ -160,6 +177,16 @@ class ParsedSheet:
     subproject_name: str = ""
     control_codes: list[str] = field(default_factory=list)
     is_v2_layout: bool = False
+    header_pm_cell: str = "B4"
+    header_office_cell: str = "B5"
+    # IMP-19: la chiave (ID SD, sotto-progetto) è ripetuta su più sheet del file: non usabile per l'aggancio.
+    distinta_key_conflict: bool = False
+
+    @property
+    def distinta_key(self) -> tuple[int, str] | None:
+        if self.distinta_sd_id is None:
+            return None
+        return self.distinta_sd_id, self.subproject_name.casefold()
 
 
 @dataclass
@@ -177,6 +204,8 @@ class ParsedWorkbook:
     registry: list[ParsedRegistryEntry]
     anomalies: list[ParsedAnomaly]
     content_hash: str
+    template_controls: list[TemplateControl] = field(default_factory=list)
+    is_v2_template: bool = False
 
 
 # ── Normalizzazioni ────────────────────────────────────────────────────────
@@ -357,22 +386,57 @@ def _read_template_controls(wb, anomalies: _Anomalies) -> tuple[list[TemplateCon
     a5 = (clean_text(ws.cell(5, 1).value) or "").casefold()
     if a5.startswith("codice controllo"):
         controls: list[TemplateControl] = []
+        seen: set[str] = set()
         row = 6
         while row <= ws.max_row:
             code = clean_text(ws.cell(row, 1).value)
             title = clean_text(ws.cell(row, 2).value)
             if not code and not title:
                 break
-            scope = SCOPE_LABEL_TO_CODE.get((clean_text(ws.cell(row, 3).value) or "").casefold(), "")
+            scope_label = clean_text(ws.cell(row, 3).value) or ""
+            scope = SCOPE_LABEL_TO_CODE.get(scope_label.casefold(), "")
             priority = (clean_text(ws.cell(row, 4).value) or "").replace(" ", "_").upper()
+            if not code:
+                anomalies.add(
+                    "Controlli Template", "IMP-17", "ERROR",
+                    f"Riga {row}: controllo senza codice: la riga (e la riga corrispondente negli sheet) "
+                    "non viene importata.",
+                    cell=f"A{row}",
+                    proposed_fix="Indicare il codice controllo (es. AA-02) nella colonna A.",
+                )  # fmt: skip
+            elif code.upper() in seen:
+                anomalies.add(
+                    "Controlli Template", "IMP-17", "ERROR",
+                    f"Riga {row}: codice controllo «{code}» duplicato nel template.",
+                    cell=f"A{row}",
+                )  # fmt: skip
+            if code and not scope:
+                anomalies.add(
+                    "Controlli Template", "IMP-17", "ERROR",
+                    f"Riga {row}: scopo «{scope_label}» non riconosciuto per {code} "
+                    f"(ammessi: {', '.join(s.title() for s in SCOPE_LABEL_TO_CODE)}).",
+                    cell=f"C{row}",
+                )  # fmt: skip
+            if code and priority not in PRIORITIES:
+                anomalies.add(
+                    "Controlli Template", "IMP-17", "ERROR",
+                    f"Riga {row}: priorità «{clean_text(ws.cell(row, 4).value) or ''}» non riconosciuta per "
+                    f"{code} (ammesse: BLOCCANTE, NON BLOCCANTE).",
+                    cell=f"D{row}",
+                )  # fmt: skip
+            if code and code.upper() in seen:
+                row += 1
+                continue
             if code:
+                seen.add(code.upper())
                 controls.append(
                     TemplateControl(
                         code=code.upper(),
                         title=title or code,
                         scope=scope,
                         priority=priority,
-                        offset=len(controls),
+                        # posizione reale della riga: una riga scartata non sfasa le successive
+                        offset=row - FIRST_CONTROL_ROW,
                     )
                 )
             row += 1
@@ -594,8 +658,10 @@ def _parse_sheet(
     anomalies: _Anomalies,
     template_controls: list[TemplateControl],
     template_texts: dict[int, str | None],
+    diffs: dict[str, dict[str, list[str]]] | None = None,
 ) -> ParsedSheet:
     name = ws.title
+    diffs = diffs if diffs is not None else defaultdict(lambda: defaultdict(list))
     is_v2 = (clean_text(ws.cell(1, 1).value) or "").casefold().startswith("progetto distinta")
     header_row = 3 if is_v2 else 1
     date_row = 4 if is_v2 else 2
@@ -603,14 +669,38 @@ def _parse_sheet(
     pm_row = 6 if is_v2 else 4
     office_row = 7 if is_v2 else 5
     first_ctl_row = 8 if is_v2 else FIRST_CONTROL_ROW
-    last_ctl_row = first_ctl_row + len(template_controls) - 1
+    ctl_rows = [first_ctl_row + item.offset for item in template_controls]
+    last_ctl_row = max(ctl_rows, default=first_ctl_row - 1)
 
     distinta_sd_id: int | None = None
     distinta_sd_name = ""
     subproject_name = ""
     if is_v2:
-        distinta_sd_id, distinta_sd_name = parse_distinta_header(ws.cell(1, 2).value)
+        _check_v2_structure(ws, name, first_ctl_row, last_ctl_row, anomalies)
+        raw_b1 = ws.cell(1, 2).value
+        distinta_sd_id, distinta_sd_name = parse_distinta_header(raw_b1)
         subproject_name = clean_text(ws.cell(2, 2).value) or ""
+        if not distinta_sd_name:
+            anomalies.add(
+                name, "IMP-19", "WARNING",
+                "Progetto Distinta non indicato (B1 vuota): lo sheet si aggancia solo per nome.",
+                cell="B1",
+                proposed_fix="Indicare in B1 «<ID SD> <nome Solution Design>», es. «1308 Adeguamento …».",
+            )  # fmt: skip
+        elif distinta_sd_id is None:
+            anomalies.add(
+                name, "IMP-19", "WARNING",
+                f"B1 senza ID Distinta numerico iniziale («{distinta_sd_name[:80]}»): progetto non "
+                "agganciabile a Distinta, si aggancia solo per nome sheet.",
+                cell="B1",
+                proposed_fix="Anteporre l'ID del Solution Design, es. «1308 " + distinta_sd_name[:40] + "».",
+            )  # fmt: skip
+        elif str(raw_b1) != clean_text(raw_b1):
+            anomalies.aggregate(
+                name, "IMP-19", "spazi", "INFO",
+                "Spazi/tabulazioni superflui nell'intestazione Distinta: normalizzati.",
+                "B1",
+            )  # fmt: skip
         if distinta_sd_name and subproject_name:
             project_name = f"{distinta_sd_name} — {subproject_name}"
         elif distinta_sd_name:
@@ -633,25 +723,44 @@ def _parse_sheet(
         subproject_name=subproject_name,
         control_codes=[c.code for c in template_controls],
         is_v2_layout=is_v2,
+        header_pm_cell=f"B{pm_row}",
+        header_office_cell=f"B{office_row}",
     )
-    # IMP-17: verifica scopo/priorità e testo rispetto al template.
+    # IMP-17: verifica scopo/priorità e testo rispetto al template (le domande devono essere le
+    # stesse in tutti gli sheet). Vale sempre il template: lo sheet difforme è solo segnalato.
     for item in template_controls:
         row = first_ctl_row + item.offset
         scope = SCOPE_LABEL_TO_CODE.get((clean_text(ws.cell(row, 2).value) or "").casefold())
         priority = (clean_text(ws.cell(row, 3).value) or "").replace(" ", "_").upper()
         if scope != item.scope or priority != item.priority:
+            if is_v2:
+                found = f"{clean_text(ws.cell(row, 2).value) or '—'} / {clean_text(ws.cell(row, 3).value) or '—'}"
+                expected = f"{_scope_label(item.scope)} / {item.priority.replace('_', ' ')}"
+                message = (
+                    f"Riga {row}: scopo/priorità «{found}» diversi dal template «{expected}» ({item.code}): "
+                    "vale il template."
+                )
+                if priority != item.priority:
+                    diffs[item.code]["priorità"].append(name)
+                if scope != item.scope:
+                    diffs[item.code]["scopo"].append(name)
+            else:
+                message = f"Riga {row}: scopo/priorità diversi dal catalogo ({item.code})."
             anomalies.add(
-                name, "IMP-17", "WARNING" if is_v2 else "ERROR",
-                f"Riga {row}: scopo/priorità diversi dal catalogo ({item.code}).",
+                name, "IMP-17", "WARNING" if is_v2 else "ERROR", message,
                 cell=f"B{row}:C{row}",
+                proposed_fix="Allineare scopo e priorità dello sheet al foglio «Controlli Template».",
             )  # fmt: skip
         expected_text = template_texts.get(item.offset)
         if expected_text and clean_text(ws.cell(row, 1).value) != expected_text:
+            diffs[item.code]["testo"].append(name)
             anomalies.add(
                 name, "IMP-17", "WARNING",
                 f"Riga {row}: testo del controllo diverso dal template ({item.code}).",
                 cell=f"A{row}",
-                proposed_fix="Verificare che il controllo corrisponda al catalogo.",
+                proposed_fix="Copiare il testo del controllo dal foglio «Controlli Template».",
+                context={"control": item.code, "sheet_text": clean_text(ws.cell(row, 1).value) or "",
+                         "template_text": expected_text},
             )  # fmt: skip
 
     empty_placeholder: list[str] = []
@@ -667,7 +776,7 @@ def _parse_sheet(
         if col + 1 > max_col or not _is_note_header(ws.cell(header_row, col + 1).value):
             # IMP-16: colonna Esito orfana (senza colonna Note).
             has_values = any(
-                ws.cell(r, col).value is not None for r in range(first_ctl_row, last_ctl_row + 1)
+                ws.cell(r, col).value is not None for r in ctl_rows
             )
             anomalies.add(
                 name, "IMP-16", "WARNING" if has_values else "INFO",
@@ -683,7 +792,7 @@ def _parse_sheet(
         session_cell = f"{letter}{date_row}"
         raw_outcomes: list[str | None] = []
         notes: list[str | None] = []
-        for row in range(first_ctl_row, last_ctl_row + 1):
+        for row in ctl_rows:
             value = clean_text(ws.cell(row, col).value)
             outcome = OUTCOME_BY_LABEL.get(value.casefold()) if value else None
             if value and outcome is None:
@@ -704,6 +813,12 @@ def _parse_sheet(
         n_outcomes = sum(o is not None for o in raw_outcomes)
         is_placeholder = (pm or "").casefold() == PLACEHOLDER_PM or (office or "").casefold() == PLACEHOLDER_OFFICE
 
+        if n_outcomes == 0 and not any(notes) and not any(
+            ws.cell(r, note_col).value not in (None, "") for r in (date_row, arch_row, pm_row, office_row)
+        ):
+            # coppia di colonne completamente vuota: slot libero per una sessione futura (file blindato)
+            col += 2
+            continue
         if n_outcomes == 0:
             sheet.discarded += 1
             if any(notes):
@@ -870,21 +985,21 @@ def _check_sessions(sheet: ParsedSheet, as_of: dt.date, anomalies: _Anomalies) -
         anomalies.add(
             name, "IMP-06", "WARNING",
             f"Ufficio di progetto «{sheet.header_office}» ≠ ufficio dell'ultima sessione «{last.office}».",
-            cell="B5",
+            cell=sheet.header_office_cell,
             proposed_fix=f"Vale l'ufficio dell'ultima sessione eseguita: «{last.office}».",
         )  # fmt: skip
     if sheet.header_pm and last.pm and sheet.header_pm.casefold() != last.pm.casefold():
         anomalies.add(
             name, "IMP-07", "WARNING",
             f"PM di progetto «{sheet.header_pm}» ≠ PM dell'ultima sessione «{last.pm}».",
-            cell="B4",
+            cell=sheet.header_pm_cell,
             proposed_fix=f"Vale il PM dell'ultima sessione eseguita: «{last.pm}».",
         )  # fmt: skip
     if not (last.pm or sheet.header_pm):
         anomalies.add(
             name, "IMP-07", "WARNING",
             "PM mancante in tutte le sessioni e nell'intestazione.",
-            cell="B4",
+            cell=sheet.header_pm_cell,
             proposed_fix="Completare il PM in anagrafica progetto.",
         )  # fmt: skip
 
@@ -929,10 +1044,11 @@ def parse_workbook(path: str | Path, as_of: dt.date) -> ParsedWorkbook:
         }
 
     sheets: list[ParsedSheet] = []
+    diffs: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     for index, ws in enumerate(wb.worksheets):
         if ws.title in SKIP_SHEETS:
             continue
-        parsed = _parse_sheet(ws, index, as_of, anomalies, template_controls, template_texts)
+        parsed = _parse_sheet(ws, index, as_of, anomalies, template_controls, template_texts, diffs)
         arch_r = 5 if parsed.is_v2_layout else 3
         pm_r = 6 if parsed.is_v2_layout else 4
         raw_cells = {f"B{pm_r}": ws.cell(pm_r, 2).value}
@@ -942,10 +1058,106 @@ def parse_workbook(path: str | Path, as_of: dt.date) -> ParsedWorkbook:
             raw_cells[f"{letter}{pm_r}"] = ws.cell(pm_r, session.legacy_column + 1).value
         _name_anomalies(ws, raw_cells, parsed.name, anomalies)
         sheets.append(parsed)
+    _check_cross_sheet_controls(diffs, len(sheets), anomalies)
+    _check_distinta_keys(sheets, anomalies)
     sheets.sort(key=lambda s: (s.number, s.index))
     return ParsedWorkbook(
         sheets=sheets,
         registry=registry,
         anomalies=anomalies.items,
         content_hash=file_sha256(path),
+        template_controls=template_controls,
+        is_v2_template=is_v2_template,
     )
+
+
+def _scope_label(code: str) -> str:
+    for label, value in SCOPE_LABEL_TO_CODE.items():
+        if value == code:
+            return label.capitalize()
+    return code or "—"
+
+
+def _check_v2_structure(ws, name: str, first_ctl_row: int, last_ctl_row: int, anomalies: _Anomalies) -> None:
+    """IMP-20: struttura dello sheet v2 (etichette righe 3..7, righe controllo vuote o in più)."""
+    labels = [(clean_text(ws.cell(row, 1).value) or "").casefold() for row in range(3, 8)]
+    if labels != list(V2_ROW_LABELS):
+        anomalies.add(
+            name, "IMP-20", "ERROR",
+            "Intestazioni di riga non conformi al layout v2 (attese in A3..A7: Attività di controllo, "
+            f"Data, Architetto, PM, Ufficio Change; trovate: {', '.join(lbl or '—' for lbl in labels)}): "
+            "le righe potrebbero essere sfasate.",
+            cell="A3:A7",
+            proposed_fix="Ripristinare la struttura del template (non inserire/eliminare righe in testa).",
+        )  # fmt: skip
+    empty = [f"A{row}" for row in range(first_ctl_row, last_ctl_row + 1) if not clean_text(ws.cell(row, 1).value)]
+    if empty:
+        anomalies.add(
+            name, "IMP-20", "ERROR",
+            f"Righe controllo senza testo: {', '.join(empty)}.",
+            cell=", ".join(empty),
+            proposed_fix="Ogni riga controllo deve riportare il testo del template nella colonna A.",
+        )  # fmt: skip
+    extra = [
+        f"A{row}"
+        for row in range(last_ctl_row + 1, ws.max_row + 1)
+        if any(ws.cell(row, col).value not in (None, "") for col in range(1, ws.max_column + 1))
+    ]
+    if extra:
+        anomalies.add(
+            name, "IMP-20", "ERROR",
+            f"Righe oltre l'ultimo controllo del template: {', '.join(extra)}. Non vengono importate.",
+            cell=", ".join(extra),
+            proposed_fix="Aggiungere il controllo al foglio «Controlli Template» (con codice) o rimuovere la riga.",
+        )  # fmt: skip
+
+
+def _check_cross_sheet_controls(
+    diffs: dict[str, dict[str, list[str]]], total_sheets: int, anomalies: _Anomalies
+) -> None:
+    """IMP-17 (riepilogo): le domande devono essere identiche in tutti gli sheet."""
+    for code in sorted(diffs):
+        for aspect, sheets in sorted(diffs[code].items()):
+            if not sheets:
+                continue
+            anomalies.add(
+                ALL_SHEETS, "IMP-17", "WARNING",
+                f"Controllo {code}: {aspect} {'diversa' if aspect == 'priorità' else 'diverso'} dal template "
+                f"in {len(sheets)}/{total_sheets} sheet "
+                f"({', '.join(sheets)}). Vale il template.",
+                proposed_fix=f"Allineare {aspect} di {code} al foglio «Controlli Template» in tutti gli sheet.",
+                context={"control": code, "aspect": aspect, "sheets": sheets},
+            )  # fmt: skip
+
+
+def _check_distinta_keys(sheets: list[ParsedSheet], anomalies: _Anomalies) -> None:
+    """IMP-19: unicità della chiave Distinta (ID SD + sotto-progetto) tra gli sheet del file."""
+    by_sd: dict[int, list[ParsedSheet]] = defaultdict(list)
+    for sheet in sheets:
+        if sheet.distinta_sd_id is not None:
+            by_sd[sheet.distinta_sd_id].append(sheet)
+    for sd_id, group in sorted(by_sd.items()):
+        by_key: dict[str, list[ParsedSheet]] = defaultdict(list)
+        for sheet in group:
+            by_key[sheet.subproject_name.casefold()].append(sheet)
+        for sub, same in by_key.items():
+            if len(same) > 1:
+                for sheet in same:
+                    sheet.distinta_key_conflict = True
+                anomalies.add(
+                    ALL_SHEETS, "IMP-19", "ERROR",
+                    f"Distinta {sd_id}" + (f" / sotto-progetto «{same[0].subproject_name}»" if sub else "")
+                    + f" ripetuto in {len(same)} sheet ({', '.join(s.name for s in same)}): aggancio "
+                    "per nome sheet.",
+                    cell="B1:B2",
+                    proposed_fix="Distinguere i sheet con un SOTTO-PROGETTO diverso (B2).",
+                    context={"distinta_sd_id": sd_id, "sheets": [s.name for s in same]},
+                )  # fmt: skip
+        if len(group) > 1 and "" in by_key and len(by_key) > 1:
+            anomalies.add(
+                ALL_SHEETS, "IMP-19", "WARNING",
+                f"Distinta {sd_id} su {len(group)} sheet, ma non tutti indicano il SOTTO-PROGETTO "
+                f"({', '.join(s.name for s in by_key[''])}).",
+                cell="B2",
+                proposed_fix="Valorizzare B2 in tutti gli sheet che condividono lo stesso progetto Distinta.",
+            )  # fmt: skip

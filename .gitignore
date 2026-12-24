@@ -13,6 +13,7 @@ backend/media/
 backend/staticfiles/
 # dati reali: l'Excel dei controlli non va versionato (i test lo saltano se manca)
 doc/*.xlsx
+excel/*.xlsx
 # E2E Playwright (DB dedicato archgate_e2e: e2e_reset lo ricrea; output dei run)
 frontend/test-results/
 frontend/playwright-report/

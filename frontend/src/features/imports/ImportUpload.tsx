@@ -16,13 +16,41 @@ export interface PreviewResult {
   confirm_hash: string;
   report: {
     projects: number;
-    sheets: { sheet: string; action: string; project?: string; sessions_imported: number }[];
+    sheets: {
+      sheet: string;
+      action: string;
+      project?: string;
+      sessions_imported: number;
+      distinta_sd_id?: number | null;
+      subproject?: string;
+      match?: string;
+    }[];
     counters: Record<string, number>;
     anomalies_total: number;
     anomalies_by_rule: Record<string, number>;
+    catalog?: {
+      code: string;
+      created: boolean;
+      controls: number;
+      changes?: {
+        base?: string;
+        added?: string[];
+        removed?: string[];
+        changed?: { code: string }[];
+      };
+    };
   };
   anomalies: { rule: string; severity: string; sheet: string; message: string }[];
 }
+
+/** Come lo sheet è stato agganciato al progetto (IMP-19). */
+const MATCH_LABEL: Record<string, string> = {
+  distinta: "per Distinta",
+  sheet: "per nome sheet",
+  new: "nuovo",
+  ambiguous: "ambiguo",
+  conflict: "in conflitto",
+};
 
 const ACTION_LABEL: Record<string, { label: string; tone: string }> = {
   created: { label: "Nuovo progetto", tone: "border-ok/30 bg-ok-subtle text-ok" },
@@ -31,6 +59,10 @@ const ACTION_LABEL: Record<string, { label: string; tone: string }> = {
   ignored_managed_in_app: {
     label: "Ignorato: gestito in app",
     tone: "border-accent/30 bg-accent-subtle text-accent",
+  },
+  skipped_conflict: {
+    label: "Non importato: aggancio Distinta",
+    tone: "border-danger/30 bg-danger-subtle text-danger",
   },
 };
 
@@ -160,6 +192,41 @@ export function ImportUpload() {
               tone="text-accent"
             />
           </div>
+          {result.report.catalog && (
+            <p
+              className={cn(
+                "rounded-lg border p-3 text-sm",
+                result.report.catalog.created
+                  ? "border-warn/30 bg-warn-subtle text-warn"
+                  : "border-border bg-sunken text-muted-foreground",
+              )}
+              data-testid="import-catalog"
+            >
+              {result.report.catalog.created ? (
+                <>
+                  Il foglio «Controlli Template» differisce dal catalogo{" "}
+                  {result.report.catalog.changes?.base}: all&apos;applicazione verrà pubblicata la
+                  versione <strong>{result.report.catalog.code}</strong> (
+                  {result.report.catalog.controls} controlli
+                  {result.report.catalog.changes?.changed?.length
+                    ? `; modificati ${result.report.catalog.changes.changed.map((c) => c.code).join(", ")}`
+                    : ""}
+                  {result.report.catalog.changes?.removed?.length
+                    ? `; non più previsti ${result.report.catalog.changes.removed.join(", ")}`
+                    : ""}
+                  {result.report.catalog.changes?.added?.length
+                    ? `; nuovi ${result.report.catalog.changes.added.join(", ")}`
+                    : ""}
+                  ).
+                </>
+              ) : (
+                <>
+                  Catalogo controlli: <strong>{result.report.catalog.code}</strong> (
+                  {result.report.catalog.controls} controlli).
+                </>
+              )}
+            </p>
+          )}
           <div
             className="overflow-auto rounded-lg border border-border"
             role="region"
@@ -171,6 +238,9 @@ export function ImportUpload() {
                 <tr>
                   <th scope="col" className="px-3 py-2">
                     Sheet
+                  </th>
+                  <th scope="col" className="px-3 py-2">
+                    Distinta / sotto-progetto
                   </th>
                   <th scope="col" className="px-3 py-2">
                     Esito
@@ -192,6 +262,19 @@ export function ImportUpload() {
                   return (
                     <tr key={s.sheet}>
                       <td className="px-3 py-2">{s.sheet}</td>
+                      <td className="px-3 py-2">
+                        {s.distinta_sd_id ? (
+                          <span className="font-mono">{s.distinta_sd_id}</span>
+                        ) : (
+                          <span className="text-muted-foreground">–</span>
+                        )}
+                        {s.subproject ? ` · ${s.subproject}` : ""}
+                        {s.match && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            ({MATCH_LABEL[s.match] ?? s.match})
+                          </span>
+                        )}
+                      </td>
                       <td className="px-3 py-2">
                         <span
                           className={cn(

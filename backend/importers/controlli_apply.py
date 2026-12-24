@@ -1,7 +1,8 @@
 """Applicazione transazionale e idempotente dell'import Excel Controlli Solution.
 
-Idempotenza (Discovery §5.7): la chiave è `Project.legacy_sheet_name` + hash del contenuto
-dello sheet. Un re-import dello stesso file non modifica nulla (sheet *unchanged*); se lo sheet
+Idempotenza (Discovery §5.7): lo sheet si aggancia al progetto per chiave Distinta (ID SD +
+sotto-progetto, layout v2) o, in mancanza, per `Project.legacy_sheet_name`; poi si confronta
+l'hash del contenuto. Un re-import dello stesso file non modifica nulla (sheet *unchanged*); se lo sheet
 è cambiato aggiorna progetto, sessioni (per `legacy_column`) ed esiti senza duplicare. Le
 sessioni importate che non esistono più nello sheet passano ad ANNULLATA.
 
@@ -29,7 +30,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from assessments.models import ControlAssessment, TechnicalDebt, VerificationSession
-from catalog.models import CatalogVersion
+from catalog.models import CatalogVersion, ControlDefinition
 from catalog.seed import CATALOG_CODE, ensure_catalog_2026_1
 from core import roles
 from core.current_user import acting_as
@@ -42,11 +43,14 @@ from importers.controlli_parser import (
     ParsedWorkbook,
     parse_workbook,
 )
+from importers.template_catalog import resolve_catalog
 from imports.models import ImportAnomaly, ImportBatch
 from projects.models import LifecyclePhase, Project, ProjectControl
 from registry.models import ChangeOffice, Person, Supplier
 
 User = get_user_model()
+
+TEMPLATE_NA_REASON = "Non previsto dal template controlli importato."
 
 
 class _DryRunRollback(Exception):
@@ -155,6 +159,122 @@ def _resolve_office(name: str | None, extra: list[ParsedAnomaly], sheet: str) ->
 # ── Applicazione di uno sheet ──────────────────────────────────────────────
 
 
+def _distinta_label(sheet: ParsedSheet) -> str:
+    if sheet.distinta_sd_id is None:
+        return "—"
+    return f"{sheet.distinta_sd_id}" + (f" / {sheet.subproject_name}" if sheet.subproject_name else "")
+
+
+def find_project(
+    sheet: ParsedSheet, claimed: set[Any], extra: list[ParsedAnomaly]
+) -> tuple[Project | None, str]:
+    """Progetto corrispondente allo sheet (IMP-19).
+
+    Chiave primaria: ID Distinta + sotto-progetto (v2), così la rinomina di un sheet non crea un
+    duplicato e un progetto già agganciato a Distinta dall'app viene riconosciuto. In mancanza
+    (v1, ID assente, chiave ripetuta nel file) si usa il nome dello sheet. Restituisce
+    `(progetto, modalità)` con modalità `distinta` | `sheet` | `new` | `ambiguous` | `conflict`.
+    """
+    by_sheet = Project.objects.filter(legacy_sheet_name=sheet.name).first()
+    if sheet.distinta_sd_id is not None and not sheet.distinta_key_conflict:
+        candidates = list(
+            Project.objects.filter(
+                distinta_sd_id=sheet.distinta_sd_id, subproject_name__iexact=sheet.subproject_name
+            ).order_by("archived", "code")
+        )
+        if len(candidates) > 1:
+            same = [p for p in candidates if p.legacy_sheet_name == sheet.name]
+            candidates = same or candidates
+        if len(candidates) > 1:
+            extra.append(
+                ParsedAnomaly(
+                    sheet.name, "IMP-19", "ERROR",
+                    f"Distinta {_distinta_label(sheet)} corrisponde a più progetti "
+                    f"({', '.join(p.code for p in candidates)}): sheet non importato.",
+                    cell="B1:B2",
+                    proposed_fix="Distinguere i progetti con il sotto-progetto o archiviare il duplicato.",
+                    context={"projects": [p.code for p in candidates]},
+                )
+            )
+            return None, "ambiguous"
+        if candidates:
+            project = candidates[0]
+            if project.pk in claimed:
+                extra.append(
+                    ParsedAnomaly(
+                        sheet.name, "IMP-19", "ERROR",
+                        f"Il progetto {project.code} (Distinta {_distinta_label(sheet)}) è già alimentato da "
+                        "un altro sheet di questo file: sheet non importato.",
+                        cell="B1:B2",
+                    )
+                )
+                return None, "conflict"
+            if by_sheet is not None and by_sheet.pk != project.pk:
+                extra.append(
+                    ParsedAnomaly(
+                        sheet.name, "IMP-19", "ERROR",
+                        f"Lo sheet è legato al progetto {by_sheet.code} ma la Distinta "
+                        f"{_distinta_label(sheet)} è del progetto {project.code}: sheet non importato.",
+                        cell="B1:B2",
+                        proposed_fix="Verificare ID Distinta e sotto-progetto dello sheet.",
+                        context={"by_sheet": by_sheet.code, "by_distinta": project.code},
+                    )
+                )
+                return None, "conflict"
+            return project, "distinta"
+    if by_sheet is not None:
+        if by_sheet.pk in claimed:
+            return None, "conflict"
+        if (
+            sheet.distinta_sd_id is not None
+            and by_sheet.distinta_sd_id is not None
+            and by_sheet.distinta_sd_id != sheet.distinta_sd_id
+        ):
+            extra.append(
+                ParsedAnomaly(
+                    sheet.name, "IMP-19", "WARNING",
+                    f"ID Distinta cambiato per {by_sheet.code}: {by_sheet.distinta_sd_id} → {sheet.distinta_sd_id}.",
+                    cell="B1",
+                    proposed_fix="Verificare che lo sheet si riferisca allo stesso progetto.",
+                )
+            )
+        return by_sheet, "sheet"
+    return None, "new"
+
+
+def _migrate_catalog(project: Project, catalog: CatalogVersion, extra: list[ParsedAnomaly], sheet: str) -> None:
+    """Porta un progetto importato (non gestito in app) sulla versione di catalogo del template.
+
+    Gli esiti restano: ogni ProjectControl passa alla definizione con lo stesso codice nella nuova
+    versione; i controlli non più previsti restano storici e diventano «non applicabili».
+    """
+    old = project.catalog_version
+    new_defs = {d.key.code: d for d in catalog.definitions.select_related("key")}
+    taken = set(ProjectControl.objects.filter(project=project, definition__catalog_version=catalog).values_list(
+        "definition_id", flat=True
+    ))
+    for control in ProjectControl.objects.filter(project=project).select_related("definition__key"):
+        if control.definition.catalog_version_id == catalog.pk:
+            continue
+        target = new_defs.get(control.definition.key.code)
+        if target is not None and target.pk not in taken:
+            control.definition = target
+            control.save()
+            taken.add(target.pk)
+        elif control.applicable:
+            control.applicable = False
+            control.na_reason = f"Non previsto dal catalogo {catalog.code}."
+            control.save()
+    project.catalog_version = catalog
+    extra.append(
+        ParsedAnomaly(
+            sheet, "IMP-17", "INFO",
+            f"Progetto {project.code} portato dal catalogo {old.code} al {catalog.code} (template controlli).",
+            context={"project": project.code, "from": old.code, "to": catalog.code},
+        )
+    )
+
+
 def _apply_sheet(
     sheet: ParsedSheet,
     catalog: CatalogVersion,
@@ -162,17 +282,33 @@ def _apply_sheet(
     extra: list[ParsedAnomaly],
     counters: Counter,
     touched: dict[str, Any] | None = None,
+    claimed: set[Any] | None = None,
 ) -> dict[str, Any]:
     touched = touched if touched is not None else {"created": [], "updated": {}}
-    project = Project.objects.filter(legacy_sheet_name=sheet.name).first()
+    claimed = claimed if claimed is not None else set()
+    project, match = find_project(sheet, claimed, extra)
     info: dict[str, Any] = {
         "sheet": sheet.name,
+        "distinta_sd_id": sheet.distinta_sd_id,
+        "subproject": sheet.subproject_name,
+        "match": match,
         "sessions_imported": len(sheet.sessions),
         "sessions_executed": sum(s.status == "ESEGUITA" for s in sheet.sessions),
         "sessions_planned": sum(s.status == "PIANIFICATA" for s in sheet.sessions),
         "sessions_discarded": sheet.discarded,
     }
-    if project is not None and project.legacy_content_hash == sheet.content_hash:
+    if match in ("ambiguous", "conflict"):
+        info.update(action="skipped_conflict")
+        counters["projects_skipped_conflict"] += 1
+        return info
+    if project is not None:
+        claimed.add(project.pk)
+    if (
+        project is not None
+        and project.legacy_content_hash == sheet.content_hash
+        and project.legacy_sheet_name == sheet.name
+        and project.catalog_version_id == catalog.pk
+    ):
         info.update(action="unchanged", project=project.code)
         counters["projects_unchanged"] += 1
         return info
@@ -224,6 +360,21 @@ def _apply_sheet(
     else:
         info["action"] = "updated"
         counters["projects_updated"] += 1
+        if project.legacy_sheet_name != sheet.name:
+            # Agganciato per Distinta: lo sheet è stato rinominato (o il progetto non era importato).
+            extra.append(
+                ParsedAnomaly(
+                    sheet.name, "IMP-19", "INFO",
+                    f"Progetto {project.code} agganciato per Distinta {_distinta_label(sheet)}"
+                    + (f": sheet rinominato da «{project.legacy_sheet_name}»." if project.legacy_sheet_name else "."),
+                    cell="B1:B2",
+                    context={"project": project.code, "previous_sheet": project.legacy_sheet_name},
+                )
+            )
+            project.legacy_sheet_name = sheet.name
+        if project.catalog_version_id != catalog.pk:
+            _migrate_catalog(project, catalog, extra, sheet.name)
+            counters["projects_catalog_migrated"] += 1
     project.name = sheet.project_name
     project.change_office = office
     project.pm = pm
@@ -233,7 +384,7 @@ def _apply_sheet(
         project.distinta_sd_url = (
             f"https://deploy.gbm.lan/admin/solution_designs/{sheet.distinta_sd_id}?locale=it"
         )
-    if sheet.subproject_name:
+    if sheet.is_v2_layout or sheet.subproject_name:
         project.subproject_name = sheet.subproject_name
     project.legacy_content_hash = sheet.content_hash
     project.save()
@@ -253,7 +404,15 @@ def _apply_sheet(
         control, _ = ProjectControl.objects.get_or_create(project=project, definition=definition)
         if sheet_code_set is not None and code not in sheet_code_set and control.applicable:
             control.applicable = False
-            control.na_reason = "Non previsto dal template controlli importato."
+            control.na_reason = TEMPLATE_NA_REASON
+            control.save(update_fields=["applicable", "na_reason"])
+        elif (
+            sheet_code_set is not None and code in sheet_code_set
+            and not control.applicable and control.na_reason == TEMPLATE_NA_REASON
+        ):  # fmt: skip
+            # il controllo è tornato nel template: si riattiva (solo se escluso dall'import stesso)
+            control.applicable = True
+            control.na_reason = ""
             control.save(update_fields=["applicable", "na_reason"])
         controls[code] = control
 
@@ -421,14 +580,22 @@ def run_import(
     def work() -> ImportResult:
         counters: Counter = Counter()
         extra: list[ParsedAnomaly] = []
-        catalog = ensure_catalog_2026_1()
-        if catalog.code != CATALOG_CODE:  # pragma: no cover - difesa
+        if ensure_catalog_2026_1().code != CATALOG_CODE:  # pragma: no cover - difesa
             raise RuntimeError("Catalogo seed non disponibile.")
+        # v2: il foglio «Controlli Template» guida il catalogo (eventuale nuova versione pubblicata).
+        resolution = resolve_catalog(parsed, year=as_of.year, source_name=label, user=user, extra=extra)
+        catalog = resolution.version
         _import_registry(parsed, counters)
         touched: dict[str, Any] = {"created": [], "updated": {}}
-        sheet_info = [_apply_sheet(s, catalog, as_of, extra, counters, touched) for s in parsed.sheets]
+        if resolution.created:
+            touched["catalog_created"] = str(catalog.pk)
+        claimed: set[Any] = set()
+        sheet_info = [
+            _apply_sheet(s, catalog, as_of, extra, counters, touched, claimed) for s in parsed.sheets
+        ]
         anomalies = [*parsed.anomalies, *extra]
         report = build_report(parsed, sheet_info, anomalies, counters)
+        report["catalog"] = resolution.as_report()
         batch = None
         if not dry_run:
             batch = ImportBatch.objects.create(
@@ -552,6 +719,7 @@ def rollback_batch(batch: ImportBatch, *, user: Any | None, reason: str) -> Impo
                 _purge_project_data(project)
             for deserialized in serializers.deserialize("json", payload):
                 deserialized.save()
+        catalog_removed = _drop_unused_catalog(batch.snapshot.get("catalog_created"))
         batch.status = ImportBatch.Status.ROLLED_BACK
         batch.rolled_back_at = timezone.now()
         batch.rolled_back_by = user if getattr(user, "pk", None) else None
@@ -562,7 +730,30 @@ def rollback_batch(batch: ImportBatch, *, user: Any | None, reason: str) -> Impo
             "ImportBatch",
             batch.pk,
             batch.source_filename,
-            {"reason": reason.strip(), "deleted": len(created), "restored": len(updated)},
+            {
+                "reason": reason.strip(), "deleted": len(created), "restored": len(updated),
+                "catalog_removed": catalog_removed,
+            },
             actor=user,
-        )
+        )  # fmt: skip
     return batch
+
+
+def _drop_unused_catalog(version_id: str | None) -> str | None:
+    """Elimina la versione di catalogo creata dal batch, se nessun progetto la usa più."""
+    if not version_id:
+        return None
+    version = CatalogVersion.objects.filter(pk=version_id).first()
+    if version is None:
+        return None
+    in_use = Project.objects.filter(catalog_version=version).exists() or ProjectControl.objects.filter(
+        definition__catalog_version=version
+    ).exists()
+    if in_use:
+        return None
+    code = version.code
+    # versione pubblicata: si elimina via queryset (il modello la protegge, R6), solo perché nata da
+    # questo import e mai usata.
+    ControlDefinition.objects.filter(catalog_version=version).delete()
+    CatalogVersion.objects.filter(pk=version.pk).delete()
+    return code
