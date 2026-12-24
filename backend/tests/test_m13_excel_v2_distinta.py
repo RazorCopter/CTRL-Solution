@@ -209,3 +209,19 @@ def test_progetto_importato_v1_migra_al_catalogo_del_template(tmp_path, users):
     assert applicable.count() == 13
     assert all(c.definition.catalog_version.code == "2026.2" for c in applicable)
     assert project.sessions.get().assessments.filter(outcome="NON_CONFORME").count() == 13
+
+
+def test_anomalie_informative_non_richiedono_decisione(tmp_path, api_as):
+    """INFO senza correzione proposta = solo informativa; WARNING/ERROR o INFO con proposta = da decidere."""
+    from imports.models import ImportAnomaly
+
+    path = build(tmp_path / "v2.xlsx", [sheet("A", sd="1316 Sviluppi SCT Instant ", sub="1")])
+    run_import(path, as_of=AS_OF)
+    rows = api_as(roles.ADMIN).get("/api/v1/imports/anomalies?page_size=500").json()["results"]
+    by_id = {str(a.pk): a for a in ImportAnomaly.objects.all()}
+    assert rows and all("requires_decision" in r for r in rows)
+    for row in rows:
+        anomaly = by_id[row["id"]]
+        expected = anomaly.severity != "INFO" or bool(anomaly.proposed_fix)
+        assert row["requires_decision"] is expected
+    assert any(r["requires_decision"] is False for r in rows)  # es. IMP-19 spazi superflui in B1

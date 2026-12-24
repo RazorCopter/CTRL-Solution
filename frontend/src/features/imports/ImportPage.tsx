@@ -20,6 +20,8 @@ interface Anomaly {
   severity: string;
   message: string;
   proposed_fix: string;
+  /** false = informazione senza correzione proposta: nessuna decisione richiesta. */
+  requires_decision?: boolean;
   decision: string;
   decision_note: string;
   version: number;
@@ -31,6 +33,9 @@ const DECISIONS = [
   { value: "RIFIUTA", label: "Rifiuta" },
   { value: "MODIFICA", label: "Modifica" },
 ];
+
+const needsDecision = (a: Anomaly) => a.requires_decision !== false;
+const isPending = (a: Anomaly) => needsDecision(a) && a.decision === "";
 
 export function ImportPage() {
   const queryClient = useQueryClient();
@@ -56,8 +61,9 @@ export function ImportPage() {
     (a) =>
       (!rule || a.rule === rule) &&
       (!severity || a.severity === severity) &&
-      (!onlyPending || a.decision === ""),
+      (!onlyPending || isPending(a)),
   );
+  const pendingCount = (anomalies.data ?? []).filter(isPending).length;
 
   const columns: ColumnDef<Anomaly>[] = [
     {
@@ -93,20 +99,28 @@ export function ImportPage() {
     {
       id: "decision",
       header: "Decisione",
-      cell: ({ row }) => (
-        <Select
-          aria-label={`Decisione per ${row.original.rule} ${row.original.sheet}`}
-          value={row.original.decision}
-          disabled={decide.isPending}
-          onChange={(event) => decide.mutate({ row: row.original, decision: event.target.value })}
-        >
-          {DECISIONS.map((d) => (
-            <option key={d.value} value={d.value}>
-              {d.label}
-            </option>
-          ))}
-        </Select>
-      ),
+      cell: ({ row }) =>
+        !needsDecision(row.original) && row.original.decision === "" ? (
+          <span
+            className="text-sm text-muted-foreground"
+            title="Solo informativa: nessuna decisione richiesta"
+          >
+            Informativa
+          </span>
+        ) : (
+          <Select
+            aria-label={`Decisione per ${row.original.rule} ${row.original.sheet}`}
+            value={row.original.decision}
+            disabled={decide.isPending}
+            onChange={(event) => decide.mutate({ row: row.original, decision: event.target.value })}
+          >
+            {DECISIONS.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
+              </option>
+            ))}
+          </Select>
+        ),
     },
   ];
 
@@ -149,7 +163,7 @@ export function ImportPage() {
           Solo da decidere
         </label>
         <span className="ml-auto text-sm tabular-nums text-muted-foreground">
-          {rows.length} anomalie
+          {rows.length} anomalie · {pendingCount} da decidere
         </span>
       </FilterBar>
       {anomalies.isLoading && <LoadingState />}

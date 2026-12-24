@@ -138,11 +138,13 @@ class ApplicationCIViewSet(RegistryViewSet):
 
 
 class ImportAnomalySerializer(serializers.ModelSerializer):
+    requires_decision = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = ImportAnomaly
         fields = (
             "id", "batch", "sheet", "cell", "rule", "severity", "message", "proposed_fix",
-            "decision", "decision_note", "decided_at", "version",
+            "requires_decision", "decision", "decision_note", "decided_at", "version",
         )  # fmt: skip
         read_only_fields = (
             "id", "batch", "sheet", "cell", "rule", "severity", "message", "proposed_fix",

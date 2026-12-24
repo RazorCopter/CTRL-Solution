@@ -74,3 +74,8 @@ class ImportAnomaly(TrackedModel):
 
     def __str__(self) -> str:
         return f"{self.rule} {self.sheet}!{self.cell}"
+
+    @property
+    def requires_decision(self) -> bool:
+        """Un'informazione senza correzione proposta è solo informativa: non resta «da decidere»."""
+        return self.severity != self.Severity.INFO or bool(self.proposed_fix.strip())

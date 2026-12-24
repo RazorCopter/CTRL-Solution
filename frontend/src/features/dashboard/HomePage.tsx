@@ -137,12 +137,15 @@ export function HomePage() {
   const [drill, setDrill] = useState<Drill>(null);
   const [viewMode, setViewMode] = useState<"kpi" | "pipeline">("kpi");
   const dashboard = useDashboard(filters);
-  const anomalies = useList<{ id: string; decision: string }>(
+  const anomalies = useList<{ id: string; decision: string; requires_decision?: boolean }>(
     "anomalies",
     "/imports/anomalies",
     canRunImports(session),
   );
-  const pending = anomalies.data?.filter((a) => a.decision === "").length;
+  // le anomalie solo informative (INFO senza correzione proposta) non richiedono decisione
+  const pending = anomalies.data?.filter(
+    (a) => a.decision === "" && a.requires_decision !== false,
+  ).length;
 
   const onFilters = (next: DashboardFilters) => setSearch(filtersToSearch(next), { replace: true });
   const data = dashboard.data;
